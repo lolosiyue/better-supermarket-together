@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace BetterSupermarketTogether;
 
-[BepInPlugin("local.supermarkettogether.autorestock2230", "Better Supermarket Together", "1.4.9")]
+[BepInPlugin(BetterSupermarketPlugin.PluginGuid, BetterSupermarketPlugin.PluginName, BetterSupermarketPlugin.PluginVersion)]
 [BepInProcess("Supermarket Together.exe")]
 public class BetterSupermarketPlugin : BaseUnityPlugin
 {
