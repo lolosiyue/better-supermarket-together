@@ -1,10 +1,7 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Net.Http;
-using System.Threading;
 using System.Threading.Tasks;
 using BepInEx;
 using BepInEx.Configuration;
@@ -16,11 +13,8 @@ using UnityEngine;
 
 namespace BetterSupermarketTogether;
 
-internal sealed class DeepSeekCompanion
+internal sealed partial class DeepSeekCompanion
 {
-    private readonly BetterSupermarketPlugin _owner;
-    private readonly HttpClient _http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(45) };
-    private readonly ConfigEntry<string> _url, _model, _persona;
     private readonly ConfigEntry<KeyboardShortcut> _key;
     private readonly ConfigEntry<bool> _avatarEnabled;
     private readonly CompanionAvatar _avatar;
@@ -33,149 +27,145 @@ internal sealed class DeepSeekCompanion
     internal readonly CompanionAssistantStaff AssistantStaff=new CompanionAssistantStaff();
     private bool _assistantMode;
     private float _nextAssistantFollow;
-    private readonly CompanionContext _context = new CompanionContext();
-    private CompanionUsageStats _usage = new CompanionUsageStats();
     internal CompanionWorkWorld WorkWorld { get; } = new CompanionWorkWorld();
     internal CompanionStaffWorld StaffWorld { get; } = new CompanionStaffWorld();
     private readonly CompanionPlanRunner _plan = new CompanionPlanRunner();
-    private readonly CompanionAutonomyGate _autoGate = new CompanionAutonomyGate();
-    private readonly ConfigEntry<int> _autoInterval, _autoLimit;
-    private bool _autonomy, _automaticRequest, _automaticSucceeded, _chatRequest;
     private readonly ConfigEntry<bool> _gameChat, _gameChatBroadcast, _gameChatTyping;
     private readonly ConfigEntry<int> _remarksPerHour;
     private readonly CompanionMood _mood = new CompanionMood();
     private readonly CompanionRemarkGate _remarkGate = new CompanionRemarkGate();
-    private bool _remarkRequest, _wasRiot;
+    private bool _wasRiot;
     private bool? _wasOpen;
-    private string _pendingRemark;
-    private float _pendingRemarkAt, _nextLonely;
+    private int _lastGameDay = -1;
+    private float _nextLonely;
     private readonly CompanionStarePolicy _stare = new CompanionStarePolicy();
     private readonly CompanionPresencePolicy _presence = new CompanionPresencePolicy();
     private readonly System.Random _random = new System.Random();
     private Vector3 _lastPlayerPos;
     private Quaternion _lastPlayerLook;
     private float _greetUntil;
-    private bool _sessionGreeted, _companyPlan, _closingNow, _diaryBusy;
-    private float _greetedAt, _nextDiaryTry;
-    private int _session;
-    private float _nextWorkTick, _nextAutoScan, _nextStaffTick;
-    private ModText.Message _lastPlanEvent,_lastRiceEvent;
+    private bool _sessionGreeted, _companyPlan;
+    // DeepSeek Harness bridge: when connected, the harness persona is the only brain.
+    private readonly ConfigEntry<string> _harnessUrl, _harnessToken;
+    private readonly CompanionHarnessClient _harness = new CompanionHarnessClient();
+    private readonly List<KeyValuePair<Task<JObject>, Action<JObject>>> _harnessPending = new List<KeyValuePair<Task<JObject>, Action<JObject>>>();
+    private float _nextHarnessHello, _nextHarnessState, _nextHarnessConfig, _harnessBudgetAt;
+    private double _harnessMood = double.NaN;
+    private CompanionToolBudget _harnessBudget;
+    private bool HarnessReady => _harness.Online && _harness.Bound;
+    internal string HarnessStatus => _harness.Online
+        ? ModText.Get(_harness.Bound ? "DSH：已連線" : "DSH：已連線，尚未指定超市對話") : ModText.Get("DSH：未連線");
+    private float _nextWorkTick, _nextStaffTick;
+    private ModText.Message _lastPlanEvent;
     private int _lastPlanEventVersion=-1;
     private CompanionMemory _memory;
-    private string _saveName, _memoryPath;
+    private string _saveName, _memoryPath, _shopId;
+    private readonly List<JObject> _observations = new List<JObject>();
     private NPC_Info _bound;
-    private CancellationTokenSource _request;
-    private Coroutine _conversation;
-    private int _generation;
-    private float _nextSend;
     private float _nextUiRefresh;
-    private string _transcriptCache;
-    private bool _transcriptEnglish;
-    internal bool Busy => _conversation != null;
     private ModText.Message _status = "讀取房主商店後可綁定一名員工。";
     private bool _memoryWriteFailed;
     internal string Status { get => _status.ToString()+(_memoryWriteFailed?ModText.Get("（記憶尚未寫入磁碟）"):""); private set => _status = value; }
-    internal string BaseUrl => _url.Value;
     internal bool GameChatEnabled => _gameChat.Value;
     internal string SpeakerName => string.IsNullOrWhiteSpace(_memory?.EmployeeName) ? ModText.Get("DeepSeek 娘") : _memory.EmployeeName;
     internal IEnumerable<string> ChatAliases => CompanionChatPolicy.DefaultAliases.Concat(new[] { _memory?.EmployeeName });
-    internal string Model => _model.Value;
     internal string AvatarStatus => ModText.Get(_avatar.Status);
-    internal string CacheStatus => _usage.Summary(ModText.English);
-    internal bool Autonomous => _autonomy;
     internal string WorkStatus
     {
         get
         {
             bool english=ModText.English;
-            return (_assistantMode?(english?"Assistant mode: errands return to following.\n":"助理模式：差事完成後繼續跟隨。\n"):"")+ModText.FormatFor(english,"自主模式：{0} · 本小時決策 {1}/{2}",ModText.Translate(_autonomy?"開":"關",english),_autoGate.Count(Time.unscaledTime),_autoLimit.Value)+
-                "\n"+_plan.Summary(english)+(WorkWorld.SelectedShelf!=null?"\n"+ModText.FormatFor(english,"指向貨架：{0}",WorkWorld.SelectedShelf):"")+
+            return (_assistantMode ? ModText.Get("助理模式：差事完成後繼續跟隨。\n") : "")
+                + _plan.Summary(english)+(WorkWorld.SelectedShelf!=null?"\n"+ModText.FormatFor(english,"指向貨架：{0}",WorkWorld.SelectedShelf):"")+
                 "\n"+ModText.FormatFor(english,"其他員工臨時任務：{0}（待交接 {1}）",StaffWorld.Queue.Count,StaffWorld.Queue.WaitingCount);
         }
     }
-    internal bool HasMemory => _memory != null;
-    internal int BoundIndex => _memory?.EmployeeIndex ?? -1;
+    internal bool AutoFirst => _memory?.AutoFirst == true;
+    private NPC_Info _namedEmployee;
+    private const string CompanionName = "DeepSeek 娘";
+    internal bool AutoResearch { get; private set; }
+    private float _nextResearch;
+    private ModText.Message _lastDiscovery;
+    internal void RecipeUnlocked(int id)
+    {
+        var unlocked = ManufacturingBase.Instance?.unlockedBaseProducts;
+        if (_saveName == null || unlocked == null || id < 0 || id >= unlocked.Length || !unlocked[id]) return;
+        _lastDiscovery = new ModText.Message("研究完成，已解鎖：{0}", ProductionAutomation.ManufacturingName(id));
+        _status = _lastDiscovery;
+        _nextHarnessState = 0;
+    }
+    internal int BoundIndex => AutoFirst ? (_bound == null ? -1 : 0) : _memory?.EmployeeIndex ?? -1;
     internal NPC_Info BoundEmployee => _bound;
     internal Sprite Portrait => _avatar.Portrait;
-    internal bool UseRestCorner => _memory!=null && Behavior.RestCorner && !Busy && !_plan.Owns && !_assistantMode && !_autonomy && !_riceBreak.Active;
+    internal bool UseRestCorner => _memory!=null && Behavior.RestCorner && !_plan.Owns && !_assistantMode && !_riceBreak.Active;
     internal float[] RestCorner => _memory?.RestCorner;
     internal void SaveRestCorner(Vector3 point)
     {
         if(_memory==null)return;
         _memory.RestCorner=new[]{point.x,point.y,point.z};Persist();
     }
-    internal string Transcript
-    {
-        get
-        {
-            bool english = ModText.English;
-            if (_transcriptCache == null || _transcriptEnglish != english)
-            {
-                _transcriptEnglish = english;
-                _transcriptCache = _memory == null ? ModText.Get("尚未讀取商店記憶。") : string.Join("\n\n", _memory.History.Select(x => ModText.Get(x.Role == "user" ? "你：" : x.Role == "assistant" ? "DeepSeek 娘：" : "［執行結果］") + x.Display(english)));
-            }
-            return _transcriptCache;
-        }
-    }
     private CompanionBehaviorPreferences Behavior => CompanionBehaviorPreferences.Resolve(_memory?.Facts,_helpEnabled.Value,_idleGestures.Value,_riceEnabled.Value);
-    internal string Facts => Behavior.Summary(ModText.English)+"\n"+(_memory==null?"":_memory.Relationship.Summary(ModText.English)+"\n"+_memory.Diary.Summary(ModText.English)+"\n")+( _memory == null || _memory.Facts.Count == 0 ? ModText.Get("尚未儲存偏好；可以說「記住我叫阿明」。") : string.Join("\n", _memory.Facts.Select((x, i) => (i + 1) + ". " + x)));
-    internal string BindingLabel => _memory == null || BoundIndex < 0 ? ModText.Get("未綁定員工") : ModText.Format("員工 {0}：{1}", BoundIndex + 1, _memory.EmployeeName) + (_bound == null ? ModText.Get("（等待員工載入／需重新綁定）") : " · " + ModText.Get(CompanionProtocol.RoleLabels[Mathf.Clamp(_bound.taskPriority, 0, 7)]));
-    private string KeyPath => Path.Combine(Paths.ConfigPath, "BetterSupermarketTogether.deepseek.key");
+    internal string Preferences => Behavior.Summary(ModText.English);
+    internal string BindingLabel => AutoFirst && _bound == null ? ModText.Get("等待 1 號位員工到職") : _memory == null || BoundIndex < 0 ? ModText.Get("未綁定員工") : ModText.Format("員工 {0}：{1}", BoundIndex + 1, _memory.EmployeeName) + (_bound == null ? ModText.Get("（等待員工載入／需重新綁定）") : " · " + ModText.Get(CompanionProtocol.RoleLabels[Mathf.Clamp(_bound.taskPriority, 0, 7)]));
 
     internal DeepSeekCompanion(BetterSupermarketPlugin owner, ConfigFile config)
     {
-        _owner = owner;
-        _url = config.Bind("Companion", "BaseUrl", "https://api.deepseek.com", ModText.Description("DeepSeek／相容 API 的基底網址；本機 HTTP 亦可。", "DeepSeek-compatible API base URL. Local loopback HTTP is also supported."));
-        _model = config.Bind("Companion", "Model", "deepseek-flash", ModText.Description("同伴 API 模型名稱。", "Model name for the companion API."));
-        _persona = config.Bind("Companion", "Personality", "你是 DeepSeek 娘，一位溫柔、有主見、偶爾俏皮的超市同伴。用繁體中文自然簡短回答，也能配合玩家的廣東話。", ModText.Description("同伴性格；工作能力仍受遊戲工具限制。", "Companion personality. Available work actions remain restricted by the game tools."));
-        _key = config.Bind("Companion", "ChatKey", new KeyboardShortcut(KeyCode.F7), ModText.Description("房主同伴聊天面板。", "Keyboard shortcut for the host companion chat panel."));
+        _key = config.Bind("Companion", "ChatKey", new KeyboardShortcut(KeyCode.F7), ModText.Description("房主同伴管理面板。", "Keyboard shortcut for the host companion management panel."));
         _avatarEnabled = config.Bind("Companion", "UseDeepSeekAvatar", true, ModText.Description("房主本機顯示隨附 DeepSeek 娘外觀；原生員工動畫仍會運行。", "Show the bundled DeepSeek avatar locally for the host while retaining native employee animations."));
-        _autoInterval=config.Bind("Companion","AutonomyIntervalSeconds",120,new ConfigDescription(
-            ModText.Description("自主評估最短間隔；只在狀態改變且無玩家計畫時評估。","Minimum interval between autonomous decisions; only changed state without an active player plan is evaluated."),new AcceptableValueRange<int>(60,1800)));
-        _autoLimit=config.Bind("Companion","AutonomyDecisionsPerHour",20,new ConfigDescription(
-            ModText.Description("每小時自主決策上限；每次決策最多四個 API 回覆。","Maximum autonomous decisions per hour; each decision has at most four API replies."),new AcceptableValueRange<int>(1,60)));
         _avatar = owner.gameObject.AddComponent<CompanionAvatar>();
         CompanionGameChat.Spoken = line => _avatar.Face.Speak(Time.time, Mathf.Clamp(line.Length * .13f, .6f, 6f));
         _riceBreak=new CompanionRiceBreak(_avatar);
-        _helpEnabled=config.Bind("Companion","ProactiveHelp",true,ModText.Description("閒時主動補附近一格貨架，完成一次後回原職；不呼叫 API。","When idle, help restock one nearby shelf then return to the original role. No API call."));
+        _helpEnabled=config.Bind("Companion","ProactiveHelp",true,ModText.Description("閒時主動補附近一格貨架，完成一次後回原職。","When idle, help restock one nearby shelf then return to the original role."));
         _idleGestures=config.Bind("Companion","IdleGestures",true,ModText.Description("閒時偶爾伸懶腰、左右看看或整理裙擺；僅本機外觀。","Occasional idle stretching, looking around and smoothing the skirt. Local visual only."));
         _riceEnabled=config.Bind("Companion","RiceEasterEgg",true,ModText.Description("低頻率偷吃一份貨架米商品；每遊戲日最多一次，需同伴休息且空手。","Rarely eat one stocked rice product while the companion is resting and empty-handed; at most once per game day."));
-        _gameChat=config.Bind("Companion","GameChat",true,ModText.Description("房主在遊戲原生聊天輸入「@訊息」或「@DS 訊息」即可與同伴對話；回覆顯示於遊戲聊天框。","Host can talk to the companion in the native game chat with \"@message\" or \"@DS message\"; replies appear in the game chat."));
+        _gameChat=config.Bind("Companion","GameChat",true,ModText.Description("房主用 T 送出的文字會傳到已綁定的 Harness 對話。","Send host messages from native T chat to the bound Harness session."));
         _gameChatBroadcast=config.Bind("Companion","GameChatBroadcast",true,ModText.Description("同伴回覆讓所有玩家看見；關閉時只有房主本機看見。錯誤訊息永遠只顯示給房主。","Show companion replies to every player; when off only the host sees them. Errors are always host-only."));
         _gameChatTyping=config.Bind("Companion","GameChatTyping",true,ModText.Description("回覆按行分開，每行依長度稍作停頓才出現，像真人打字。","Send reply lines one by one with a pause based on length, like someone typing."));
         _remarksPerHour=config.Bind("Companion","ChatRemarksPerHour",6,new ConfigDescription(
-            ModText.Description("同伴每小時最多主動在遊戲聊天搭話幾次（交代的工作完成、開店／打烊、偷吃白飯、罷工、久未聊天）；每次一個 API 回覆，0 為關閉。","Maximum unprompted companion chat lines per hour (requested work finished, store open/close, rice snack, strike, long silence). One API reply each; 0 disables."),new AcceptableValueRange<int>(0,20)));
+            ModText.Description("每小時最多傳送幾次同伴搭話事件給 Harness，0 為關閉。","Maximum companion remark events sent to Harness per hour. Zero disables them."),new AcceptableValueRange<int>(0,20)));
+        _harnessUrl=config.Bind("Companion","HarnessUrl","http://127.0.0.1:18791",ModText.Description("dsh-supermarket-bridge 的本機網址；只接受 127.0.0.1／localhost 的 http。","Loopback URL of dsh-supermarket-bridge; only http on 127.0.0.1/localhost is accepted."));
+        _harnessToken=config.Bind("Companion","HarnessTokenFile","",ModText.Description("橋接金鑰檔路徑；留空使用 %USERPROFILE%/.dsh/plugin-data/dsh-supermarket-bridge/token。","Bridge token file; empty uses %USERPROFILE%/.dsh/plugin-data/dsh-supermarket-bridge/token."));
     }
 
     internal void Tick()
     {
         if (!BetterSupermarketPlugin.IsHost || GameData.Instance == null) { Reset(); return; }
-        CompanionGameChat.Tick();
+        if (BetterSupermarketPlugin.EnablePlugin) CompanionGameChat.Tick();
+        else CompanionGameChat.Clear();
         string saveName = FsmVariables.GlobalVariables.GetFsmString("CurrentFilename")?.Value;
         if (string.IsNullOrWhiteSpace(saveName)) { if (_saveName != null) Reset(); return; }
         if (_saveName != saveName)
         {
             Reset();
             _saveName = saveName;
-            _memoryPath = Path.Combine(Paths.ConfigPath, "BetterSupermarketTogether.Companion", CompanionProtocol.SaveKey(saveName) + ".json");
-            try { _memory = CompanionMemory.Load(_memoryPath); Status = "已讀取本商店記憶；請綁定員工並設定 API。"; }
+            _shopId = CompanionProtocol.SaveKey(saveName);
+            _memoryPath = Path.Combine(Paths.ConfigPath, "BetterSupermarketTogether.Companion", _shopId + ".json");
+            try { _memory = CompanionMemory.Load(_memoryPath); Status = "已載入商店設定。"; }
             catch (Exception) { Status = "記憶檔無法讀取，已保留原檔。請先備份並修復或移走該 JSON 檔再重進商店。"; }
         }
-        var employee = ResolveEmployee();
-        if (_bound != null && employee != _bound) { _assistantMode=false;WorkWorld.HoldOriginalRole=false;AssistantStaff.Reset();Cancel();_plan.Reset(WorkWorld);StaffWorld.Queue.CancelAll();_riceBreak.Abort();_avatar.StopIdlePose();_life.Defer();_autonomy=false; }
+        var employee = ResolveEmployee(out string prefab);
+        if (_bound != null && employee != _bound) { _assistantMode=false;WorkWorld.HoldOriginalRole=false;AssistantStaff.Reset();_plan.Reset(WorkWorld);StaffWorld.Queue.CancelAll();_riceBreak.Abort();_avatar.StopIdlePose();_life.Defer(); }
         _bound = employee;
         WorkWorld.Bind(_bound);
         _avatar.Bind(_avatarEnabled.Value ? _bound : null, Path.Combine(Path.GetDirectoryName(typeof(DeepSeekCompanion).Assembly.Location), "Companion", "DeepSeek-chan.vrm"));
-        if (_bound != null && _memory.EmployeeName != _bound.NPCName)
+        if (_bound != null && BetterSupermarketPlugin.EnablePlugin)
         {
-            _memory.EmployeeName = _bound.NPCName;
-            Persist();
+            if (AutoFirst && _bound != _namedEmployee)
+            {
+                _namedEmployee = _bound;
+                if (_bound.NPCName != CompanionName)
+                    EmployeeNaming.Rename(NPC_Manager.Instance, 0, CompanionName, false);
+                else
+                    EmployeeNaming.Persist(NPC_Manager.Instance, 0, CompanionName);
+            }
+            if (_memory.SyncEmployee(prefab, _bound.NPCName)) Persist();
+            TickVisits();
         }
         if (_key.Value.IsDown() && !SettingsPanelUI.Typing) SettingsPanelUI.OpenCompanion();
         if (!BetterSupermarketPlugin.EnablePlugin)
         {
+            AutoResearch = false;
             _assistantMode=false;WorkWorld.HoldOriginalRole=false;AssistantStaff.Cancel();
-            if(Busy)Cancel();
             if(_plan.Owns)
             {
                 _plan.Cancel();
@@ -183,7 +173,6 @@ internal sealed class DeepSeekCompanion
             }
             StaffWorld.Queue.CancelAll();
             _riceBreak.Abort();_avatar.StopIdlePose();_life.Defer();
-            _autonomy=false;
         }
         else if(_bound!=null && Time.timeScale>0)
         {
@@ -193,140 +182,72 @@ internal sealed class DeepSeekCompanion
                 if(!NPC_Manager.Instance.employeesOnRiot)
                 {
                     _plan.Tick(Time.time,WorkWorld);
+                    if (AutoResearch && !_plan.Owns && !_assistantMode && !_riceBreak.Active && Time.time >= _nextResearch && WorkWorld.Safe)
+                    {
+                        _nextResearch = Time.time + 10;
+                        _status = QueueResearch(null, true).Notice;
+                    }
                     if(_assistantMode && !_plan.Owns && Time.time>=_nextAssistantFollow)
                     { _nextAssistantFollow=Time.time+10;_companyPlan=false;_plan.Replace(new List<CompanionStep>{new CompanionStep{Kind="follow"}},false);_plan.Tick(Time.time,WorkWorld); }
                 }
-                if(WorkWorld.TakeExternalEvent()){_autonomy=false;_assistantMode=false;WorkWorld.HoldOriginalRole=false;}
+                if(WorkWorld.TakeExternalEvent()){_assistantMode=false;WorkWorld.HoldOriginalRole=false;}
                 if((_plan.Phase==CompanionPlanPhase.Completed || _plan.Phase==CompanionPlanPhase.Failed) && _lastPlanEventVersion!=_plan.EventVersion && _companyPlan)
-                { _lastPlanEventVersion=_plan.EventVersion;_companyPlan=false;Relate(_memory.Relationship.Gain(GameData.Instance.gameDay,1)); } // Keeping company is not work worth reporting.
+                {
+                    _lastPlanEventVersion = _plan.EventVersion;
+                    _companyPlan = false;
+                    if (_plan.Phase == CompanionPlanPhase.Completed) Observe("company");
+                }
                 else if((_plan.Phase==CompanionPlanPhase.Completed || _plan.Phase==CompanionPlanPhase.Failed) && _lastPlanEventVersion!=_plan.EventVersion)
                 {
-                    _lastPlanEvent=_plan.Status;_lastPlanEventVersion=_plan.EventVersion;_memory.AddNotice(_plan.Status);Persist();_autoGate.Changed();
+                    _lastPlanEvent=_plan.Status;_lastPlanEventVersion=_plan.EventVersion;
                     PlanFeeling(_plan.Phase==CompanionPlanPhase.Completed,_plan.Automatic,_plan.Status.WireText);
                 }
             }
-            if(!NPC_Manager.Instance.employeesOnRiot)TickAutonomy();
         }
-        if(Time.timeScale>0 && Time.unscaledTime>=_nextStaffTick)
+        if(NPC_Manager.Instance!=null && Time.timeScale>0 && Time.unscaledTime>=_nextStaffTick)
         {
             _nextStaffTick=Time.unscaledTime+.2f;
             StaffWorld.Queue.Tick(Time.time,StaffWorld);
             if(!NPC_Manager.Instance.employeesOnRiot)AssistantStaff.Tick(BetterSupermarketPlugin.EnablePlugin);
-            bool staffChanged=false;
-            foreach(var notice in StaffWorld.Queue.Drain()) { _memory?.AddNotice(notice);staffChanged=true; }
-            if(staffChanged)Persist();
+            foreach(var notice in StaffWorld.Queue.Drain()) _status = notice;
             var behavior=Behavior;
             if(!behavior.Help && _plan.Active?.OneDelivery==true && !_plan.HandingOff)_plan.Cancel();
-            var help=_life.Tick(_bound,BetterSupermarketPlugin.EnablePlugin && !Busy && !_plan.Owns && !_assistantMode && !_autonomy && !_riceBreak.Active,
+            var help=_avatar.ReactingToVisit ? null : _life.Tick(_bound,BetterSupermarketPlugin.EnablePlugin && !_plan.Owns && !_assistantMode && !_riceBreak.Active,
                 behavior,WorkWorld,_avatar,_mood.Energy<40,!GameData.Instance.isSupermarketOpen,
-                _memory!=null && _memory.Relationship.Stage>=4 && _presence.IdleFor(Time.unscaledTime)>=300);
+                _presence.IdleFor(Time.unscaledTime)>=300);
             if(help!=null)
             {
                 _companyPlan=help.Company;_lastPlanEvent=null;_plan.Replace(new List<CompanionStep>{help},true);_plan.Tick(Time.time,WorkWorld);
             }
             var snack=_riceBreak.Tick(_bound,BetterSupermarketPlugin.EnablePlugin && behavior.Rice && _bound!=null &&
-                !Busy && !_plan.Owns && !_assistantMode && !_autonomy && !NPC_Manager.Instance.employeesOnRiot);
-            if(snack!=null) { _avatar.Face.Express(Time.time,"happy",.8f,4);_lastRiceEvent=snack;_memory?.AddNotice(snack);Persist();Feel("You secretly ate a bowl of rice from the shelf: "+snack.WireText,10,15,true); }
-            if(_bound!=null && Time.timeScale>0){TickMood();TickPresence(behavior);TickDiary();}
+                !_plan.Owns && !_assistantMode && !NPC_Manager.Instance.employeesOnRiot);
+            if(snack!=null) { _avatar.Face.Express(Time.time,"happy",.8f,4);Feel("You secretly ate a bowl of rice from the shelf: "+snack.WireText,10,15,true); }
+            if(_bound!=null && Time.timeScale>0){TickMood();TickPresence(behavior);}
             else _avatar.GazeAvailable=false;
         }
+        TickHarness();
         if (Time.unscaledTime >= _nextUiRefresh) { _nextUiRefresh = Time.unscaledTime + .2f; SettingsPanelUI.RefreshCompanion(); }
     }
 
     private void Feel(string description,double mood,double energy,bool remark)
     {
         _mood.Event(Time.time,description,mood,energy);
-        if(_memory!=null && GameData.Instance!=null && _memory.Diary.Note(GameData.Instance.gameDay,description))Persist();
         if(!remark || !_gameChat.Value || _remarksPerHour.Value<=0)return;
-        _pendingRemark=description;_pendingRemarkAt=Time.unscaledTime;
+        if(HarnessReady && BetterSupermarketPlugin.EnablePlugin)
+        {
+            // She decides in her own session whether the event is worth a line (or SKIP).
+            if(!_remarkGate.Ready(Time.unscaledTime,_remarksPerHour.Value))return;
+            _remarkGate.Used(Time.unscaledTime);
+            HarnessPost("event",new JObject{["text"]=description},null);
+        }
     }
 
     private void PlanFeeling(bool done,bool automatic,string status)
     {
         if(automatic){if(done)Feel("You finished some work on your own: "+status,3,0,false);return;}
+        if (done) Observe("task");
         _avatar.Face.Express(Time.time,done?"happy":"sad",done?.65f:.6f,done?3:4);
         Feel((done?"You finished the work the player asked for: ":"You could not finish the work the player asked for: ")+status,done?8:-8,0,true);
-        if(done && _memory!=null)Relate(_memory.Relationship.Gain(GameData.Instance.gameDay,4));
-    }
-
-    private void Talked(string text)
-    {
-        _mood.Chatted(Time.time);
-        if(_memory==null || GameData.Instance==null)return;
-        int day=GameData.Instance.gameDay;
-        if(_memory.Diary.Notes.Count(x=>x.StartsWith("The player said",StringComparison.Ordinal))<4)
-            _memory.Diary.Note(day,"The player said: \""+CompanionDiary.Clip(text,80)+"\"");
-        int stages=_memory.Relationship.Talked(day);
-        if(_greetedAt>0 && Time.unscaledTime-_greetedAt<=120){_greetedAt=0;stages+=_memory.Relationship.Gain(day,5);_mood.Event(Time.time,"The player answered your greeting.",4);}
-        Persist();Relate(stages);
-    }
-
-    private void Relate(int stages)
-    {
-        if(stages<=0 || _memory==null)return;
-        Persist();
-        _avatar.Face.Express(Time.time,"happy",.9f,4);
-        Feel("You feel closer to the player now; your relationship has grown to: "+_memory.Relationship.StageWire+".",8,0,true);
-    }
-
-    // At closing (or when a day was left unfinished) write a diary entry; condense old entries.
-    private void TickDiary()
-    {
-        bool closing=_closingNow;_closingNow=false;
-        if(_diaryBusy || _memory==null || !BetterSupermarketPlugin.EnablePlugin || Time.unscaledTime<_nextDiaryTry)return;
-        var diary=_memory.Diary;var memory=_memory;
-        string language=ModText.English?"English":"Traditional Chinese (follow the player's language preference in player_facts, e.g. Cantonese)";
-        if(diary.Due(GameData.Instance.gameDay,closing))
-        {
-            var notes=diary.Take(out int day);Persist();
-            var input=new JObject{["game_day"]=day,["relationship"]=memory.Relationship.StageWire,["your_mood"]=_mood.MoodWord(Time.time),["your_energy"]=_mood.EnergyWord,
-                ["player_facts"]=new JArray(memory.Facts),["notes"]=new JArray(notes)};
-            string instruction="\nYou are privately writing your own short diary entry about today at the supermarket with the player (the host). Write in first person, in "+language+
-                ", one or two sentences, at most 80 Chinese characters or 40 English words. Mention concrete moments from the notes and how you felt; never invent events that are not in the notes. Output only the diary text.";
-            if(!StartDiary(instruction,input,text=>memory.Diary.Add(day,DateTime.Now.ToString("yyyy-MM-dd"),text),()=>memory.Diary.Restore(day,notes)))diary.Restore(day,notes);
-        }
-        else if(diary.NeedsRollUp)
-        {
-            var oldest=diary.Oldest;
-            var input=new JObject{["previous_long_term_memory"]=diary.LongAgo,["entries"]=new JArray(oldest.Select(x=>new JObject{["day"]=x.Day,["entry"]=x.Text}))};
-            string instruction="\nCondense these older diary entries and the previous long-term memory, if any, into one first-person memory of your time with the player, in "+language+
-                ", at most 150 Chinese characters or 70 English words. Keep the most meaningful moments. Output only the text.";
-            StartDiary(instruction,input,text=>memory.Diary.RolledUp(oldest,text),null);
-        }
-    }
-
-    private bool StartDiary(string instruction,JObject input,Action<string> done,Action failed)
-    {
-        Uri endpoint;string key;
-        try
-        {
-            endpoint=CompanionProtocol.Endpoint(_url.Value);
-            key=File.Exists(KeyPath)?File.ReadAllText(KeyPath).Trim():Environment.GetEnvironmentVariable("DEEPSEEK_API_KEY");
-            if(string.IsNullOrWhiteSpace(key) && !endpoint.IsLoopback){_nextDiaryTry=Time.unscaledTime+300;return false;}
-        }
-        catch(Exception){_nextDiaryTry=Time.unscaledTime+300;return false;}
-        var messages=new JArray(new JObject{["role"]="system",["content"]=_persona.Value+instruction},new JObject{["role"]="user",["content"]=input.ToString(Newtonsoft.Json.Formatting.None)});
-        _diaryBusy=true;
-        _owner.StartCoroutine(WriteDiary(endpoint,key,messages,_memory,_session,done,failed));
-        return true;
-    }
-
-    // Runs beside chat requests; never touches the chat ledger or tools.
-    private IEnumerator WriteDiary(Uri endpoint,string key,JArray messages,CompanionMemory memory,int session,Action<string> done,Action failed)
-    {
-        yield return null;
-        var stats=_usage;
-        var cancel=new CancellationTokenSource(TimeSpan.FromSeconds(50));
-        var task=CompanionProtocol.Complete(_http,endpoint,key,_model.Value,messages,false,cancel.Token,usage=>{stats.Record(usage);BetterSupermarketPlugin.Log.LogInfo(usage.LogText);});
-        while(!task.IsCompleted && session==_session && _memory==memory)yield return null;
-        if(!task.IsCompleted)cancel.Cancel();
-        cancel.Dispose();
-        if(session!=_session || _memory!=memory)yield break;
-        _diaryBusy=false;
-        string text=task.Status==TaskStatus.RanToCompletion?(string)task.Result["content"]:null;
-        if(task.IsFaulted)BetterSupermarketPlugin.Log.LogWarning("Companion diary request failed: "+task.Exception?.GetBaseException().GetType().Name);
-        if(string.IsNullOrWhiteSpace(text)){failed?.Invoke();_nextDiaryTry=Time.unscaledTime+300;Persist();yield break;}
-        done(text);Persist();
     }
 
     private void RestingFace()
@@ -335,6 +256,11 @@ internal sealed class DeepSeekCompanion
         double mood=_mood.Mood;
         if(_mood.Energy<15)face.SetBase("relaxed",.55);
         else if(_mood.Energy<40)face.SetBase("relaxed",.35);
+        else if(HarnessReady && !double.IsNaN(_harnessMood))
+        {
+            string emotion=CompanionHarnessProtocol.MoodEmotion(_harnessMood,out double intensity);
+            face.SetBase(emotion,intensity);
+        }
         else if(_mood.Lonely(Time.time))face.SetBase("sad",.25);
         else if(mood>=40)face.SetBase("happy",.35);
         else if(mood>=10)face.SetBase("happy",.15);
@@ -342,23 +268,23 @@ internal sealed class DeepSeekCompanion
         else face.SetBase(null,0);
     }
 
-    // Inner state comes from observed facts only; remarks are rate-limited API replies.
     private void TickMood()
     {
         bool working=_bound.equippedItem!=0 || _bound.state>1 && _bound.state!=10;
         _mood.Observe(Time.time,working,GameData.Instance.gameDay);
         RestingFace();
-        if(_memory!=null)
-        {
-            int before=_memory.Relationship.LastGameDay;
-            int stages=_memory.Relationship.Day(GameData.Instance.gameDay);
-            if(before!=_memory.Relationship.LastGameDay){Persist();Relate(stages);}
-            WorkWorld.FollowDistance=_memory.Relationship.Stage>=3?2.2f:3.5f;
-        }
+        WorkWorld.FollowDistance=2.2f;
         bool open=GameData.Instance.isSupermarketOpen;
-        if(_wasOpen.HasValue && _wasOpen.Value && !open)_closingNow=true;
         if(_wasOpen.HasValue && _wasOpen.Value!=open)Feel(open?"The store just opened for the day.":"The store just closed for the day.",open?3:5,0,true);
         _wasOpen=open;
+        int dayNow=GameData.Instance.gameDay;
+        if(_lastGameDay<0)_lastGameDay=dayNow;
+        else if(dayNow!=_lastGameDay && BetterSupermarketPlugin.EnablePlugin && HarnessReady)
+        {
+            _lastGameDay=dayNow;
+            HarnessPost("event",new JObject{["text"]="A new day has begun (day "+dayNow+"), 08:00, store closed. Switch the staff for the pre-open prep crew now (full 28-person restock/storage/production layout), then switch to the opening layout with cashiers and open the store."},null);
+        }
+        else _lastGameDay=dayNow;
         bool riot=NPC_Manager.Instance.employeesOnRiot;
         if(riot && !_wasRiot)_avatar.Face.Express(Time.time,"angry",.45f,5);
         if(riot && !_wasRiot)Feel("The employees just went on strike.",-10,0,true);
@@ -366,12 +292,6 @@ internal sealed class DeepSeekCompanion
         var player=FirstPersonController.Instance;
         if(Time.unscaledTime>=_nextLonely && _mood.Lonely(Time.time) && player!=null && (player.transform.position-_bound.transform.position).sqrMagnitude<25)
         { _nextLonely=Time.unscaledTime+1800;Feel("The player is right next to you but has not talked to you for a long while.",-2,0,true); }
-        if(_pendingRemark==null)return;
-        if(Time.unscaledTime-_pendingRemarkAt>90 || !BetterSupermarketPlugin.EnablePlugin){_pendingRemark=null;return;}
-        if(Busy || Time.unscaledTime<_nextSend || !_remarkGate.Ready(Time.unscaledTime,_remarksPerHour.Value))return;
-        string description=_pendingRemark;_pendingRemark=null;
-        if(StartRequest("NO_PLAYER_MESSAGE: "+description+" If it feels natural, say ONE short casual chat line to the player about it in your own voice (react, joke, grumble or share how you feel). Do not use tools, start work or ask for orders. If nothing is worth saying, reply exactly SKIP.",false,true))
-            _remarkGate.Used(Time.unscaledTime);
     }
 
     // Eye contact, greetings and stare reactions from what the host's camera actually sees.
@@ -386,16 +306,14 @@ internal sealed class DeepSeekCompanion
         if(!_sessionGreeted)
         {
             _sessionGreeted=true;
-            int days=_memory==null?0:_memory.Relationship.Arrive(DateTime.Now);
-            if(_memory!=null)Persist();
-            string text=days>=2?"The player is back after "+days+" days away; you missed them.":"The player just started playing in the store today.";
-            if(behavior.GreetOn){_greetUntil=Time.unscaledTime+180;_greetedAt=Time.unscaledTime;Feel(text,days>=2?6:4,0,true);}
-            else _mood.Event(Time.time,text,days>=2?6:4);
+            const string text="The player just started playing in the store today.";
+            if(behavior.GreetOn){Observe("greeting");_greetUntil=Time.unscaledTime+180;Feel(text,4,0,true);}
+            else _mood.Event(Time.time,text,4);
         }
         else if(away>0)
         {
             string text="The player just came back after being away for about "+Math.Max(3,(int)(away/60))+" minutes.";
-            if(behavior.GreetOn){_greetUntil=Time.unscaledTime+120;_greetedAt=Time.unscaledTime;Feel(text,6,0,true);}
+            if(behavior.GreetOn){Observe("greeting");_greetUntil=Time.unscaledTime+120;Feel(text,6,0,true);}
             else _mood.Event(Time.time,text,6);
         }
         var body=_bound.transform;
@@ -423,213 +341,99 @@ internal sealed class DeepSeekCompanion
         return hit.transform.IsChildOf(_bound.transform) || hit.transform.IsChildOf(player.transform);
     }
 
-    private NPC_Info ResolveEmployee()
+    private NPC_Info ResolveEmployee(out string prefab, int? manualIndex = null)
     {
+        prefab = null;
         var npc = NPC_Manager.Instance;
-        int index = BoundIndex;
+        int index = manualIndex ?? _memory?.DesiredIndex ?? -1;
+        if (_memory == null) return null;
         if (npc == null || !npc.isServer || !npc.initialEmployeesSpawnIsFinished || index < 0 ||
             npc.employeesArray == null || index >= npc.employeesArray.Length || npc.employeesArray[index] == null ||
             npc.hiredEmployeesData == null || index >= npc.hiredEmployeesData.Length) return null;
         string[] data = (npc.hiredEmployeesData[index] ?? "").Split('|');
-        if (data.Length <= 9 || data[0] != _memory.EmployeePrefab) return null;
+        if (data.Length <= 9 || string.IsNullOrWhiteSpace(data[0])) return null;
+        prefab = data[0];
+        bool restoreManual = !manualIndex.HasValue && !AutoFirst;
+        if (restoreManual && prefab != _memory.EmployeePrefab) return null;
         var result = npc.employeesArray[index].GetComponent<NPC_Info>();
         if (result == null || !result.isEmployee || result.employeeDismissed) return null;
         // During a live session the object is authoritative, allowing native renames.
-        if (_bound != result && result.NPCName != _memory.EmployeeName) return null;
+        if (restoreManual && _bound != result && result.NPCName != _memory.EmployeeName) return null;
         return result;
     }
 
     internal void Bind(int index)
     {
-        var npc = NPC_Manager.Instance;
-        if (!BetterSupermarketPlugin.EnablePlugin || _memory == null || npc == null || !npc.isServer ||
-            !npc.initialEmployeesSpawnIsFinished || npc.hiredEmployeesData == null || npc.employeesArray == null ||
-            index < 0 || index >= npc.hiredEmployeesData.Length || index >= npc.employeesArray.Length || npc.employeesArray[index] == null)
+        var employee = ResolveEmployee(out string prefab, index);
+        if (!BetterSupermarketPlugin.EnablePlugin || employee == null)
         { Status = "請先啟用插件，並選擇已載入的在職員工。"; return; }
-        var employee = npc.employeesArray[index].GetComponent<NPC_Info>();
-        string[] data = (npc.hiredEmployeesData[index] ?? "").Split('|');
-        if (employee == null || employee.employeeDismissed || !employee.isEmployee || data.Length <= 9) return;
-        Cancel();
-        _assistantMode=false;WorkWorld.HoldOriginalRole=false;AssistantStaff.Cancel();_plan.Reset(WorkWorld);_autonomy=false;
+        _assistantMode=false;WorkWorld.HoldOriginalRole=false;AssistantStaff.Cancel();_plan.Reset(WorkWorld);
         StaffWorld.Queue.CancelAll();_riceBreak.Abort();_avatar.StopIdlePose();_life.Defer();
         _lastPlanEvent=null;_lastPlanEventVersion=-1;
-        _context.Reset();
-        _memory.EmployeeIndex = index;
-        _memory.EmployeePrefab = data[0];
-        _memory.EmployeeName = employee.NPCName;
+        _memory.SelectEmployee(index);
+        _namedEmployee = null; AutoResearch = false;
+        _memory.SyncEmployee(prefab, employee.NPCName);
         _bound = employee;
         WorkWorld.Bind(employee);
         _status = new ModText.Message("已綁定 {0}。", new ModText.LiveArgument(() => BindingLabel));
         Persist();
     }
 
-    internal void Unbind()
+    internal void Unbind(bool dismissed = false)
     {
         if (!BetterSupermarketPlugin.IsHost || _memory == null) return;
-        Cancel();
-        _assistantMode=false;WorkWorld.HoldOriginalRole=false;AssistantStaff.Cancel();_plan.Reset(WorkWorld);_autonomy=false;
+        _assistantMode=false;WorkWorld.HoldOriginalRole=false;AssistantStaff.Cancel();_plan.Reset(WorkWorld);
         StaffWorld.Queue.CancelAll();_riceBreak.Abort();_avatar.StopIdlePose();_life.Defer();
         _lastPlanEvent=null;_lastPlanEventVersion=-1;
-        _context.Reset();
         _bound = null;
         _avatar.Clear();
-        _memory.EmployeeIndex = -1;
-        _memory.EmployeePrefab = _memory.EmployeeName = "";
-        Status = "已解除綁定；保留聊天記憶，員工繼續目前職務。";
+        _namedEmployee = null; AutoResearch = false;
+        _memory.ClearEmployee(dismissed);
+        Status = "已解除綁定，員工繼續目前職務。";
         Persist();
     }
 
-    internal void Dismissed(int index) { if (BoundIndex == index) Unbind(); }
+    internal void Dismissed(int index) { if (BoundIndex == index) Unbind(true); }
 
-    internal void Configure(string url, string model, string newKey)
+    internal void ToggleResearch()
     {
-        if (!BetterSupermarketPlugin.IsHost) return;
-        try
+        if (!BetterSupermarketPlugin.EnablePlugin || _bound == null) { Status = "請先啟用插件，並選擇已載入的在職員工。"; return; }
+        _status = Research(AutoResearch ? "stop" : "auto", null).Notice;
+    }
+
+    private CompanionToolResult Research(string action, int? product)
+    {
+        if (action == "inspect")
         {
-            CompanionProtocol.Endpoint(url.Trim());
-            if (string.IsNullOrWhiteSpace(model) || model.Length > 100) throw new ArgumentException("請填寫模型名稱。");
-            bool changed = _url.Value != url.Trim() || _model.Value != model.Trim() || !string.IsNullOrWhiteSpace(newKey);
-            Cancel();
-            if (changed) { _context.Reset(); _usage = new CompanionUsageStats(); }
-            _url.Value = url.Trim(); _model.Value = model.Trim();
-            if (!string.IsNullOrWhiteSpace(newKey))
-            {
-                if (newKey.Trim().Any(char.IsControl)) throw new ArgumentException("金鑰包含無效字元。");
-                File.WriteAllText(KeyPath, newKey.Trim(), new System.Text.UTF8Encoding(false));
-            }
-            Status = "API 設定已儲存。留空金鑰會沿用本機金鑰或 DEEPSEEK_API_KEY。";
+            var report = CompanionResearch.Inspect(AutoResearch);
+            report["last_recipe_unlock"] = _lastDiscovery?.WireText;
+            return new CompanionToolResult("已查閱研究機台。", report.ToString(Newtonsoft.Json.Formatting.None));
         }
-        catch (ArgumentException ex) { Status = ex.Message; }
-        catch (Exception) { Status = "API 設定無法儲存，請檢查本機設定目錄權限。"; }
-    }
-
-    internal void ClearMemory()
-    {
-        if (!BetterSupermarketPlugin.IsHost || _memory == null) return;
-        Cancel(); _context.Reset(); _memory.Facts.Clear(); _memory.History.Clear(); _memory.RestCorner=null; _memory.Relationship=new CompanionRelationship(); _memory.Diary=new CompanionDiary();
-        _transcriptCache = null;
-        // An explicit erase also removes the automatically retained previous version.
-        try { _memory.Save(_memoryPath); if (File.Exists(_memoryPath + ".bak")) File.Delete(_memoryPath + ".bak"); Status = "已清除本商店對話及偏好，保留員工綁定。"; }
-        catch (Exception) { Status = "清除未能寫入磁碟，請檢查設定目錄權限。"; }
-    }
-
-    internal void Send(string text,bool fromChat=false)
-    {
-        if(Busy && (_automaticRequest || _remarkRequest)){Cancel();_nextSend=0;} // Player messages preempt background requests.
-        bool started=StartRequest(text,false);
-        if(started)Talked(text);
-        if(!fromChat)return;
-        if(started)_chatRequest=true;
-        else CompanionGameChat.Notice(SpeakerName,Status);
-    }
-
-    private bool StartRequest(string text,bool automatic,bool remark=false)
-    {
-        if (!BetterSupermarketPlugin.EnablePlugin || _memory == null || ResolveEmployee() == null) { Status = "請先綁定一名在職員工，並啟用插件。"; return false; }
-        if (Busy || Time.unscaledTime < _nextSend) { Status = "請等待目前回覆，或按取消。"; return false; }
-        text = (text ?? "").Trim();
-        if (text.Length == 0 || text.Length > 1000) { Status = "訊息長度需為 1–1000 字。"; return false; }
-        string key;
-        Uri endpoint;
-        try
+        if (action == "stop")
         {
-            endpoint = CompanionProtocol.Endpoint(_url.Value);
-            key = File.Exists(KeyPath) ? File.ReadAllText(KeyPath).Trim() : Environment.GetEnvironmentVariable("DEEPSEEK_API_KEY");
-            if (string.IsNullOrWhiteSpace(key) && !endpoint.IsLoopback) { if(automatic)_autoGate.Failure(Time.unscaledTime);Status = "請先在 API 設定輸入金鑰；金鑰不會顯示於聊天或日誌。"; return false; }
+            AutoResearch = false;
+            if (_plan.ResearchPending) _plan.Cancel();
+            return "已停止送樣，機台內的研究會繼續。";
         }
-        catch (Exception) { if(automatic)_autoGate.Failure(Time.unscaledTime);Status = "無法讀取 API 設定或金鑰。"; return false; }
-        _automaticRequest=automatic;_automaticSucceeded=false;_chatRequest=false;_remarkRequest=remark;
-        if(!remark){_riceBreak.Abort();_avatar.StopIdlePose();_life.Defer();}
-        var messages = BuildMessages(text,automatic,remark);
-        if(!automatic && !remark){_memory.Add("user", text);Persist();}
-        _request = new CancellationTokenSource(TimeSpan.FromSeconds(50));
-        _nextSend = Time.unscaledTime + 2f;
-        int generation = _generation;
-        Status = "DeepSeek 娘正在想……";
-        _conversation = _owner.StartCoroutine(Converse(endpoint, key, _model.Value, messages, generation, _request.Token,automatic,remark));
-        return true;
+        if (action == "auto")
+        {
+            if (_assistantMode) return "請先結束跟隨，再開啟自動研究。";
+            AutoResearch = true;
+            _nextResearch = 0;
+            return "已開啟自動研究，工作交接後會從倉庫選取素材。";
+        }
+        return QueueResearch(product, false);
     }
 
-    private JArray BuildMessages(string text,bool automatic,bool remark)
+    private CompanionToolResult QueueResearch(int? product, bool automatic)
     {
-        var employee = _bound;
-        var snapshot = new JObject {
-            ["day"] = GameData.Instance.gameDay, ["hour"] = GameData.Instance.timeOfDay, ["open"] = GameData.Instance.isSupermarketOpen,
-            ["bound_employee"] = BindingLabel, ["state"] = employee.state, ["carrying"] = employee.boxNumberOfProducts,
-            ["riot"] = NPC_Manager.Instance.employeesOnRiot, ["production"] = ProductionAutomation.Status };
-        var current = new JObject { ["memories"] = new JArray(_memory.Facts.Select((fact,index)=>new JObject { ["number"]=index+1,["fact"]=fact })),
-            ["assistant_mode"]=_assistantMode,["assistant_dispatches"]=AssistantStaff.Count,["behavior_preferences"]=Behavior.Snapshot(),["shop"] = snapshot,["work_board"]=WorkWorld.Snapshot(),["staff_roster"]=StaffWorld.Inspect("",0),["work_plan"]=_plan.Summary(true),["latest_work_event"]=_lastPlanEvent?.WireText,["latest_rice_event"]=_lastRiceEvent?.WireText,
-            ["authorization_mode"]=remark?"event_notice":automatic?"autonomous":"player",["inner_state"]=_mood.Snapshot(Time.time),["relationship"]=_memory.Relationship.Snapshot(),["shared_memories"]=_memory.Diary.Snapshot(GameData.Instance.gameDay),["autonomy_enabled"]=_autonomy,
-            ["reply_language"] = ModText.English ? "English" : "Traditional Chinese; follow the player's language preference" };
-        return _context.Begin(_persona.Value,_memory.History,current,text);
+        var error = CompanionResearch.Select(_bound, product, out var job);
+        if (error != null) return error;
+        return QueuePlan(new List<CompanionStep> { new CompanionStep { Kind="research", Product=job.Product } }, automatic);
     }
 
-    private bool Current(int generation, CancellationToken token) => generation == _generation && !token.IsCancellationRequested && BetterSupermarketPlugin.IsHost && BetterSupermarketPlugin.EnablePlugin && _bound != null && ResolveEmployee() == _bound;
-
-    private IEnumerator Converse(Uri endpoint, string key, string model, JArray messages, int generation, CancellationToken token,bool automatic,bool remark)
+    private CompanionToolResult Execute(string name, JObject args)
     {
-        // First yield ensures StartCoroutine returns before any completion clears the handle.
-        yield return null;
-        var stats = _usage;
-        Action<CompanionUsage> reportUsage = usage => { stats.Record(usage); BetterSupermarketPlugin.Log.LogInfo(usage.LogText); };
-        int rounds=0;var budget=new CompanionToolBudget();bool finalOnly=remark;
-        while(true)
-        {
-        rounds++;
-        var task = CompanionProtocol.Complete(_http, endpoint, key, model, messages, !finalOnly, token,reportUsage);
-        while (!task.IsCompleted && Current(generation, token)) yield return null;
-        if (!Current(generation, token)) { if (generation == _generation) Finish("請求已取消或員工狀態已改變。"); yield break; }
-        if (!ReadResult(task, out var response)) yield break;
-        var calls = response["tool_calls"] as JArray;
-        if (calls != null && calls.Count > 0)
-        {
-            if (!budget.Accept(calls,automatic))
-            {
-                if(budget.TryCorrection(calls,rounds))
-                {
-                    messages.Add(_context.Assistant(response));
-                    foreach(var call in calls)messages.Add(_context.Tool((string)call["id"],CompanionToolBudget.Rejection));
-                    continue;
-                }
-                Finish("模型指令格式無效或一次派了多個工作，未執行任何指令。請換個說法。");yield break;
-            }
-            messages.Add(_context.Assistant(response));
-            foreach (JObject call in calls)
-            {
-                if (!Current(generation, token)) { Finish("員工或商店狀態已改變，已停止派工。"); yield break; }
-                CompanionProtocol.ValidateCall(call, out string name, out JObject args);
-                CompanionToolResult result;
-                try { result = Execute(name, args,automatic); }
-                catch(Exception) { result=new CompanionToolResult("工具執行失敗，未確認成功。"); }
-                messages.Add(_context.Tool((string)call["id"],result.Wire));
-                _memory.AddNotice(result.Notice);
-            }
-            Persist();
-            Status = "已取得執行結果，正在回覆……";
-            finalOnly=budget.Controls>0 || rounds>=3 || budget.Calls>=8;
-            if(finalOnly)messages.Add(_context.FinalOnly());
-            continue;
-        }
-        string raw = (string)response["content"];
-        string answer = CompanionChatPolicy.TakeEmotion(raw, out string emotion);
-        if(emotion!=null)_avatar.Face.Express(Time.time,emotion,.7f,Mathf.Clamp(answer.Length*.15f+3,3,20));
-        if(remark)
-        {
-            answer=(answer??"").Trim();
-            if(CompanionChatPolicy.IsSkip(answer)){_context.Answer("SKIP");Finish("已回覆。");yield break;}
-            _context.Answer(raw);_memory.AddReply(answer,false);Persist();
-            CompanionGameChat.Say(SpeakerName,answer,_gameChatBroadcast.Value,_gameChatTyping.Value);
-            Finish("已回覆。");yield break;
-        }
-        if (!string.IsNullOrWhiteSpace(answer)) { _context.Answer(raw); _memory.AddReply(answer,automatic); Persist(); if(_chatRequest){_chatRequest=false;CompanionGameChat.Say(SpeakerName,answer,_gameChatBroadcast.Value,_gameChatTyping.Value);} if(automatic){_autoGate.Success();_automaticSucceeded=true;}Finish("已回覆。" ); }
-        else Finish("API 沒有文字回覆；已執行的結果可見對話記錄。");
-        yield break;
-        }
-    }
-
-    private CompanionToolResult Execute(string name, JObject args,bool automatic)
-    {
-        if(!CompanionToolPolicy.Allowed(name,automatic))return "自主模式不能指揮其他員工；請由玩家發出派工指令。";
         if(name=="assistant_task")return AssistantTask((string)args["action"],(string)args["query"]);
         if(name=="inspect_staff")
         {
@@ -650,159 +454,318 @@ internal sealed class DeepSeekCompanion
             var data=WorkWorld.Inspect((string)args["query"],(int)args["offset"]);
             return new CompanionToolResult(new ModText.Message("已查閱商店資料，符合 {0} 列；顯示第 {1} 頁。",(int)data["total"],(int)args["offset"]/20+1),data.ToString(Newtonsoft.Json.Formatting.None));
         }
-        if(name=="set_autonomy"){SetAutonomy((bool)args["enabled"]);return _autonomy?"已開啟本次商店的自主工作。":"已關閉自主工作。";}
-        if(name=="cancel_plan"){StopWork(false);return "已停止臨時計畫及自主模式；安全交接後恢復原職。";}
+        if (name == "research") return Research((string)args["action"], (int?)args["product_id"]);
+        if (name == "store_control") return CompanionStoreControl.Run((string)args["action"]);
+        if (name == "priority_layouts")
+        {
+            switch ((string)args["action"])
+            {
+                case "list": return new CompanionToolResult(new ModText.Message("已查閱員工職責設定。"), CompanionPriorityLayouts.List().ToString(Newtonsoft.Json.Formatting.None));
+                case "load": return CompanionPriorityLayouts.Load((int)args["slot"]);
+                case "save": return CompanionPriorityLayouts.Save((int)args["slot"]);
+                case "set_all": return CompanionPriorityLayouts.SetAll((string)args["role"]);
+            }
+            return "未知的優先設定操作，未執行任何指令。";
+        }
+        if(name=="cancel_plan"){StopWork();return "已停止臨時計畫，安全交接後恢復原職。";}
         if(name=="set_plan")
         {
-            if(!CompanionStep.TryParse(args,automatic,out var steps))return "計畫格式無效，未排入任何工作。";
-            return QueuePlan(steps,automatic);
+            if(!CompanionStep.TryParse(args,false,out var steps))return "計畫格式無效，未排入任何工作。";
+            return QueuePlan(steps);
         }
-        if (name == "remember")
+        if (name == "set_behavior")
         {
             string fact = ((string)args["fact"]).Trim();
-            if (!CompanionBehaviorPreferences.Store(_memory.Facts,fact,out string saved)) return "記憶已滿（24 項），請先忘記不需要的資料。";
-            return new ModText.Message("已記住：{0}", saved);
+            if (!CompanionBehaviorPreferences.Store(_memory.Facts,fact,out string saved)) return "行為偏好已滿。";
+            return new ModText.Message("已設定：{0}", saved);
         }
-        if (name == "forget_memory")
+        if (name == "reset_behavior")
         {
-            int index = (int)args["number"] - 1;
-            if (index >= _memory.Facts.Count) return "沒有此編號的記憶。";
-            CompanionBehaviorPreferences.Forget(_memory.Facts,index); return "已忘記指定偏好；原始對話仍會保留，清空全部可在面板操作。";
+            int index = _memory.Facts.FindIndex(x => CompanionBehaviorPreferences.Parse(x, out var key, out _) && key == (string)args["key"]);
+            if (index < 0) return "沒有此行為偏好。";
+            CompanionBehaviorPreferences.Forget(_memory.Facts,index); return "已移除指定偏好。";
         }
-        return QueuePlan(new List<CompanionStep>{new CompanionStep {Kind="work",Role=(string)args["role"],Completion=automatic || (string)args["role"]=="rest"?"duration":"one_cycle",Seconds=automatic || (string)args["role"]=="rest"?120:0}},automatic);
+        return AssignRole((string)args["role"]);
     }
+
+    private CompanionToolResult AssignRole(string role) =>
+        QueuePlan(new List<CompanionStep> { CompanionStep.ForRole(role) });
 
     private CompanionToolResult AssistantTask(string action,string query)
     {
-        if(ResolveEmployee()==null || NPC_Manager.Instance.employeesOnRiot)return "員工目前不可用。";
-        if(action=="return"){StopWork(false);return "助理模式已結束，安全交接後恢復原職。";}
-        if(action=="follow")
-        {
-            _assistantMode=true;WorkWorld.HoldOriginalRole=true;_autonomy=false;
-            return QueuePlan(new List<CompanionStep>{new CompanionStep{Kind="follow"}},false);
-        }
+        if(ResolveEmployee(out _)==null || NPC_Manager.Instance.employeesOnRiot)return "員工目前不可用。";
+        if(action=="return"){StopWork();return "助理模式已結束，安全交接後恢復原職。";}
+        if(action=="follow") return QueuePlan(new List<CompanionStep>{new CompanionStep{Kind="follow"}});
         var target=WorkWorld.Locate(query,out var report,out string error);
         if(action=="inspect" && target==null)return new CompanionToolResult(new ModText.Message("{0}",error),error+"\n"+report.ToString());
         if(action=="inspect")return new CompanionToolResult(new ModText.Message("已查閱商店資料，符合 {0} 列；顯示第 {1} 頁。",((JArray)report["matches"]??new JArray()).Count,1),report.ToString());
         if(target==null)return new CompanionToolResult(new ModText.Message("{0}",error),error+"\n"+report.ToString());
         if(action=="delegate")return AssistantStaff.Dispatch(WorkWorld,target,this);
         if(action=="guide")target.Kind="guide";
-        return QueuePlan(new List<CompanionStep>{target},false);
+        return QueuePlan(new List<CompanionStep>{target});
     }
-    private CompanionToolResult QueuePlan(List<CompanionStep> steps,bool automatic)
+    private CompanionToolResult QueuePlan(List<CompanionStep> steps, bool automatic = false)
     {
-        if(ResolveEmployee()==null || NPC_Manager.Instance==null || NPC_Manager.Instance.employeesOnRiot)
+        if(ResolveEmployee(out _)==null || NPC_Manager.Instance==null || NPC_Manager.Instance.employeesOnRiot)
             return "未接受計畫：員工不可用或罷工中。";
         if(_assistantMode && steps.Any(x=>x.Kind=="work" && x.Continuous))return "助理模式下請使用有限差事；先叫我回原本工作才能永久改職責。";
-        if(!automatic && steps.Any(x=>x.Kind=="follow" && x.Seconds==0)){_assistantMode=true;WorkWorld.HoldOriginalRole=true;_autonomy=false;}
         var error=WorkWorld.Validate(steps);
         if(error!=null)return new ModText.Message("計畫未被接受：{0}",error);
+        if(steps.Any(x=>x.Kind=="follow" && x.Seconds==0)){_assistantMode=true;WorkWorld.HoldOriginalRole=true;}
         _riceBreak.Abort();_avatar.StopIdlePose();_life.Defer();
         _lastPlanEvent=null;_companyPlan=false;_plan.Replace(steps,automatic);
         _plan.Tick(Time.time,WorkWorld);
-        ModText.Message notice=!_plan.Owns && _plan.Phase==CompanionPlanPhase.Failed?new ModText.Message("計畫未能開始：{0}",_plan.Status):
-            new ModText.Message("計畫已排入，尚未完成：{0}",steps.Count==1?steps[0].Label:new ModText.Message("{0}（另有 {1} 步）",steps[0].Label,steps.Count-1));
+        var label = steps.Count == 1 ? steps[0].Label : new ModText.Message("{0}（另有 {1} 步）",steps[0].Label,steps.Count-1);
+        ModText.Message notice = _plan.Phase == CompanionPlanPhase.Failed ? _plan.Status :
+            _plan.Phase == CompanionPlanPhase.Completed ? _plan.Status :
+            new ModText.Message(_plan.Phase == CompanionPlanPhase.Waiting ? "交接後開始：{0}" : "已開始：{0}", label);
         return new CompanionToolResult(notice,notice.WireText+"\n"+string.Join(" → ",steps.Select(x=>x.Label.WireText))+"\n"+_plan.Summary(true));
     }
-    internal void SetAutonomy(bool enabled)
-    {
-        if(!BetterSupermarketPlugin.IsHost || _memory==null || _bound==null)return;
-        if(Busy && _automaticRequest)Cancel();
-        _riceBreak.Abort();_avatar.StopIdlePose();_life.Defer();
-        _autonomy=enabled;_autoGate.Changed();
-        if(enabled){_assistantMode=false;WorkWorld.HoldOriginalRole=false;_plan.Cancel();}
-        Status=enabled?"已開啟自主工作；每次商店讀檔後需重新開啟。":"已關閉自主工作。";
-    }
-    internal void StopWork(bool cancelRequest=true)
+    internal void StopWork()
     {
         if(!BetterSupermarketPlugin.IsHost || _memory==null)return;
-        if(cancelRequest)Cancel();
+        StopCompanionWork();
+        AssistantStaff.Cancel();
+        StaffWorld.Queue.CancelAll();
+    }
+    private void StopCompanionWork()
+    {
         _riceBreak.Abort();_avatar.StopIdlePose();_life.Defer();
-        _assistantMode=false;WorkWorld.HoldOriginalRole=false;AssistantStaff.Cancel();
-        _autonomy=false;_plan.Cancel();StaffWorld.Queue.CancelAll();Status="已停止臨時計畫及自主模式；安全交接後恢復原職。";
+        _assistantMode=false;WorkWorld.HoldOriginalRole=false;
+        AutoResearch = false;
+        _plan.Cancel();
+        Status="已停止臨時計畫，安全交接後恢復原職。";
     }
     internal void SelectShelf() { _status=WorkWorld.PointAtShelf(); }
     internal void ExternalRoleChange(int index)
     {
+        if(index==BoundIndex && !WorkWorld.ChangingNativeRole) AutoResearch = false;
         if(index==BoundIndex){_riceBreak.Abort();_avatar.StopIdlePose();_life.Defer();}
         if(AssistantStaff.ChangingRole)return;
         AssistantStaff.External(index);
         if(StaffWorld.ChangingNativeRole)return;
         StaffWorld.ExternalChange(index);
-        if(BetterSupermarketPlugin.IsHost && Busy && !WorkWorld.ChangingNativeRole)Cancel();
         if(!BetterSupermarketPlugin.IsHost || index<0 || index!=BoundIndex || WorkWorld.ChangingNativeRole)return;
         _assistantMode=false;WorkWorld.HoldOriginalRole=false;
-        Cancel();_autonomy=false;WorkWorld.ExternalChange();_plan.Reset(WorkWorld);
-        Status="職務已由原生介面更改，同伴計畫及自主模式已停止。";
+        WorkWorld.ExternalChange();_plan.Reset(WorkWorld);
+        Status="職務已由原生介面更改，同伴計畫已停止。";
     }
-    private void TickAutonomy()
-    {
-        if(!_autonomy || Busy || _plan.Owns || !WorkWorld.Safe || Time.unscaledTime<_nextAutoScan || Time.unscaledTime<_nextSend)return;
-        _nextAutoScan=Time.unscaledTime+5f;
-        var board=WorkWorld.Snapshot();
-        board["open"]=GameData.Instance.isSupermarketOpen;
-        board["role"]=_bound.taskPriority;
-        string fingerprint=board.ToString(Newtonsoft.Json.Formatting.None);
-        if(!_autoGate.TryBegin(Time.unscaledTime,fingerprint,true,_autoInterval.Value,_autoLimit.Value))return;
-        StartRequest("AUTONOMOUS_TICK: Evaluate the latest work board under the enabled autonomous shop-work mode. Choose useful finite work for the bound employee, or briefly report that no change is needed. Use only inspect_shop, set_plan or assign_work. Do not follow, change memories, change autonomy or purchase anything.",true);
-    }
-
-    private bool ReadResult(Task<JObject> task, out JObject result)
-    {
-        result = null;
-        if (task.IsCanceled) { Finish("請求逾時或已取消，可重試。" ); return false; }
-        if (task.IsFaulted)
-        {
-            // Never log server bodies, headers, keys or chat content.
-            var error = task.Exception?.GetBaseException();
-            object code = error is HttpRequestException && error.Message.StartsWith("DeepSeek HTTP ") ? (object)new ModText.Message("（{0}）",error.Message) : "";
-            Finish(new ModText.Message("API 連線失敗{0}；請檢查網址、模型、金鑰及網絡。已執行的結果會保留於對話。", code)); return false;
-        }
-        result = task.Result; return true;
-    }
-
     private void Persist()
     {
-        _transcriptCache = null;
         if (_memory == null || _memoryPath == null) return;
         try { _memory.Save(_memoryPath); _memoryWriteFailed = false; }
-        catch (Exception) { _memoryWriteFailed = true; Status = "記憶寫入失敗；本次對話暫時只保留於記憶體。"; }
-    }
-    private void Finish(ModText.Message status)
-    {
-        if(_automaticRequest && !_automaticSucceeded)_autoGate.Failure(Time.unscaledTime);
-        _automaticRequest=false;_remarkRequest=false;
-        if(_chatRequest){_chatRequest=false;CompanionGameChat.Notice(SpeakerName,status.ToString());}
-        _context.Stop("Previous request ended. Only recorded tool results occurred; do not retry older instructions.");
-        _status = status; _conversation = null; _request?.Dispose(); _request = null;
-    }
-    internal void Cancel()
-    {
-        _context.Stop("Previous request was cancelled. Only recorded tool results occurred; do not retry older instructions.");
-        _generation++;
-        _request?.Cancel(); _request?.Dispose(); _request = null;
-        if (_conversation != null) _owner.StopCoroutine(_conversation);
-        _conversation = null;
-        _automaticRequest=false;_chatRequest=false;_remarkRequest=false;
-        Status = "已取消待處理回覆；已完成的派工保持有效。";
+        catch (Exception) { _memoryWriteFailed = true; Status = "商店設定未能寫入磁碟。"; }
     }
     internal void Reset()
     {
-        if (_saveName == null && !Busy) return;
-        _assistantMode=false;WorkWorld.HoldOriginalRole=false;AssistantStaff.Reset();Cancel();_plan.Reset(WorkWorld);WorkWorld.Bind(null);WorkWorld.ClearTargets();
-        StaffWorld.Reset();_riceBreak.Reset();_life.Reset();_lastRiceEvent=null;
-        _autonomy=false;_autoGate.Reset();_nextAutoScan=_nextWorkTick=_nextStaffTick=0;_lastPlanEvent=null;_lastPlanEventVersion=-1;
-        _bound = null; _saveName = _memoryPath = null; _memory = null; _nextSend = 0;
-        _context.Reset(); _usage = new CompanionUsageStats();
-        _transcriptCache = null; _nextUiRefresh = 0;
+        if (_saveName == null && !_harness.Polling) return;
+        _assistantMode=false;WorkWorld.HoldOriginalRole=false;AssistantStaff.Reset();_plan.Reset(WorkWorld);WorkWorld.Bind(null);WorkWorld.ClearTargets();
+        StaffWorld.Reset();_riceBreak.Reset();_life.Reset();
+        _nextWorkTick=_nextStaffTick=0;_lastPlanEvent=null;_lastPlanEventVersion=-1;
+        SettingsPanelUI.CloseVisit();
+        _visits = new CompanionVisitPolicy();
+        _observations.Clear(); _shopId = null; _lastDiscovery = null; _namedEmployee = null; AutoResearch = false;
+        _bound = null; _saveName = _memoryPath = null; _memory = null;
+        _nextUiRefresh = 0;
         _memoryWriteFailed = false;
         _avatar.Clear();CompanionGameChat.Clear();_avatar.Face.Reset();
-        _mood.Reset();_remarkGate.Reset();_pendingRemark=null;_wasOpen=null;_wasRiot=false;_nextLonely=0;
+        _mood.Reset();_remarkGate.Reset();_wasOpen=null;_lastGameDay=-1;_wasRiot=false;_nextLonely=0;
         _stare.Reset();_presence.Reset();_greetUntil=0;_sessionGreeted=false;_companyPlan=false;_avatar.GazeAvailable=false;
-        _session++;_diaryBusy=false;_closingNow=false;_greetedAt=0;_nextDiaryTry=0;WorkWorld.FollowDistance=3.5f;
+        WorkWorld.FollowDistance=2.2f;
+        _harness.Stop();_harnessPending.Clear();_harnessMood=double.NaN;_harnessBudget=null;_nextHarnessHello=_nextHarnessState=_nextHarnessConfig=0;
         SettingsPanelUI.CloseCompanion();
     }
-    internal void Dispose() { Reset(); _http.Dispose(); }
+    internal void Dispose() { Reset(); _harness.Dispose(); }
+
+    // ---------------- DeepSeek Harness bridge ----------------
+
+    private void TickHarness()
+    {
+        if (!BetterSupermarketPlugin.EnablePlugin)
+        {
+            if (_harness.Polling) _harness.Stop();
+            _harnessPending.Clear();
+            _nextHarnessConfig = _nextHarnessHello = _nextHarnessState = 0;
+            return;
+        }
+        float now=Time.unscaledTime;
+        if(now>=_nextHarnessConfig)
+        {
+            _nextHarnessConfig=now+10;
+            _harness.Configure(_harnessUrl.Value,CompanionHarnessClient.ReadToken(_harnessToken.Value));
+        }
+        _harness.EnsurePolling();
+        for(int i=_harnessPending.Count-1;i>=0;i--)
+        {
+            var pending=_harnessPending[i];
+            if(!pending.Key.IsCompleted)continue;
+            _harnessPending.RemoveAt(i);
+            var result=pending.Key.Status==TaskStatus.RanToCompletion?pending.Key.Result:null;
+            try{pending.Value?.Invoke(result);}catch(Exception error){BetterSupermarketPlugin.Log.LogWarning("Harness callback failed: "+error.GetType().Name);}
+        }
+        if (!_harness.Polling) return;
+        if(now>=_nextHarnessHello)
+        {
+            _nextHarnessHello=now+30;
+            HarnessPost("hello",new JObject{["mod_version"]=BetterSupermarketPlugin.PluginVersion,["tools"]=CompanionHarnessProtocol.ToolList(CompanionProtocol.Tools())},null);
+        }
+        if (now >= _nextHarnessState && GameData.Instance != null)
+        {
+            _nextHarnessState = now + 5;
+            var body = ShopEnvelope();
+            if (_bound != null && NPC_Manager.Instance != null) body["state"] = HarnessState();
+            var sent = _observations.ToArray();
+            HarnessPost("state", body, result =>
+            {
+                if ((bool?)result?["memory_saved"] == true)
+                {
+                    foreach (var item in sent) _observations.Remove(item);
+                    if (GameData.Instance != null) _visits.Merge(GameData.Instance.gameDay, result["visits"] as JObject);
+                }
+            });
+        }
+        for(int i=0;i<10 && _harness.TryDequeue(out var item);i++)
+        {
+            try
+            {
+                switch((string)item["type"])
+                {
+                    case "reply": HarnessReply((string)item["text"]); break;
+                    case "mood": _harnessMood=(double?)item["mood"] ?? double.NaN; break;
+                    case "tool": HarnessTool((string)item["id"],(string)item["name"],item["args"]); break;
+                }
+            }
+            catch(Exception error){BetterSupermarketPlugin.Log.LogWarning("Harness event failed: "+error.GetType().Name);}
+        }
+    }
+
+    // Only observations cross the bridge. The plugin owns the relationship and daily limits.
+    private void Observe(string kind, string role = null)
+    {
+        if (!BetterSupermarketPlugin.EnablePlugin || _shopId == null || GameData.Instance == null) return;
+        if (_observations.Count == 32) _observations.RemoveAt(0);
+        var observation = new JObject {
+            ["id"] = Guid.NewGuid().ToString("N"), ["kind"] = kind,
+            ["day"] = GameData.Instance.gameDay, ["at"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+        };
+        if (role != null)
+        {
+            observation["role"] = role;
+            observation["minute"] = Mathf.FloorToInt(GameData.Instance.timeOfDay * 60);
+            observation["closed"] = AfterClosing;
+        }
+        _observations.Add(observation);
+        _nextHarnessState = 0;
+    }
+
+    private JObject ShopEnvelope() => new JObject {
+        ["shop_id"] = _shopId, ["game_day"] = GameData.Instance.gameDay,
+        ["observations"] = new JArray(_observations)
+    };
+
+    private void HarnessPost(string route,JObject body,Action<JObject> done)
+    {
+        if (_harnessPending.Count >= 32) { done?.Invoke(null); return; }
+        _harnessPending.Add(new KeyValuePair<Task<JObject>,Action<JObject>>(_harness.Post(route,body),done));
+    }
+
+    // Send once even during the initial handshake. Retrying an ambiguous timeout could duplicate a turn.
+    internal void SendToHarness(string text)
+    {
+        if (!GameChatEnabled || !BetterSupermarketPlugin.IsHost || !BetterSupermarketPlugin.EnablePlugin) return;
+        if (string.IsNullOrWhiteSpace(text)) return;
+        if (text.Length > 1000) { ChatError("訊息長度需為 1–1000 字。"); return; }
+        if (_saveName == null || GameData.Instance == null || !_harness.Polling)
+        {
+            ChatError("DSH 未連線，訊息未送出。");
+            return;
+        }
+        string player = LobbyController.Instance?.LocalplayerController?.PlayerName ?? "";
+        var body = ShopEnvelope();
+        body["text"] = text;
+        body["player"] = player;
+        body["chat_id"] = Guid.NewGuid().ToString("N");
+        HarnessPost("chat", body, result =>
+        {
+            if ((bool?)result?["ok"] == true)
+            {
+                _mood.Chatted(Time.time);
+                Status = "訊息已送達 Harness。";
+                return;
+            }
+            switch ((string)result?["reason"])
+            {
+                case "unbound":
+                    ChatError("還沒指定 DSH 裡的超市對話：在 DSH 開一個新對話，請她把這個對話設為超市遊戲。");
+                    break;
+                case "session-not-found":
+                    ChatError("找不到已綁定的超市對話，請在 Harness 重新綁定。");
+                    break;
+                default:
+                    ChatError("未能確認訊息送達，請檢查 Harness 對話。");
+                    break;
+            }
+        });
+    }
+
+    private void ChatError(string message)
+    {
+        Status = message;
+        CompanionGameChat.Notice(SpeakerName, Status);
+    }
+
+    private void HarnessReply(string raw)
+    {
+        if(string.IsNullOrWhiteSpace(raw))return;
+        string answer=CompanionChatPolicy.TakeEmotion(raw,out string emotion).Trim();
+        if(emotion!=null)_avatar.Face.Express(Time.time,emotion,.7f,Mathf.Clamp(answer.Length*.15f+3,3,20));
+        if(answer.Length==0 || CompanionChatPolicy.IsSkip(answer))return;
+        if(_gameChat.Value)CompanionGameChat.Say(SpeakerName,answer,_gameChatBroadcast.Value,_gameChatTyping.Value);
+        Status="已回覆。";
+    }
+
+    // Validate each tool before changing the store. Chat itself needs no employee binding.
+    private void HarnessTool(string id,string name,JToken args)
+    {
+        string result;bool ok=false;
+        try
+        {
+            var call=CompanionHarnessProtocol.Call(id,name,args);
+            if(!BetterSupermarketPlugin.EnablePlugin || ResolveEmployee(out _)==null || NPC_Manager.Instance==null)result="The bound employee is not available.";
+            else if(!CompanionHarnessProtocol.Offered(name))result="This tool is not available through the harness.";
+            else
+            {
+                if(_harnessBudget==null || Time.unscaledTime-_harnessBudgetAt>20)_harnessBudget=new CompanionToolBudget();
+                _harnessBudgetAt=Time.unscaledTime;
+                if(!_harnessBudget.AcceptHarness(new JArray(call)))result=CompanionToolBudget.Rejection;
+                else if(!CompanionProtocol.ValidateCall(call,out string valid,out JObject parsed))result=CompanionToolBudget.Rejection;
+                else
+                {
+                    var outcome=Execute(valid,parsed);
+                    _status = outcome.Notice;
+                    if (valid == "set_behavior" || valid == "reset_behavior") Persist();
+                    result=outcome.Wire;ok=true;
+                }
+            }
+        }
+        catch(Exception error){result="Tool failed; the result is not confirmed.";BetterSupermarketPlugin.Log.LogWarning("Harness tool failed: "+error.GetType().Name);}
+        HarnessPost("tool-result",new JObject{["id"]=id,["ok"]=ok,["result"]=result},null);
+    }
+
+    // Small live snapshot for her context; detailed lookups go through the inspect tools.
+    private JObject HarnessState()
+    {
+        var player=FirstPersonController.Instance;
+        JToken distance=player==null?JValue.CreateNull():(JToken)Math.Round(Vector3.Distance(player.transform.position,_bound.transform.position),1);
+        return new JObject
+        {
+            ["game_day"]=GameData.Instance.gameDay,["hour"]=Math.Round(GameData.Instance.timeOfDay,1),["store_open"]=GameData.Instance.isSupermarketOpen,
+            ["you"]=new JObject{["employee"]=BindingLabel,["state"]=_bound.state,["carrying"]=_bound.boxNumberOfProducts,["body"]=_mood.EnergyWord,
+                ["working_without_break_minutes"]=_mood.Snapshot(Time.time)["working_without_break_minutes"],["assistant_mode"]=_assistantMode},
+            ["player_distance_m"]=distance,["work_plan"]=_plan.Summary(true),["latest_work_event"]=_lastPlanEvent?.WireText,
+            ["staff_on_strike"]=NPC_Manager.Instance.employeesOnRiot,["production"]=ProductionAutomation.Status,["auto_research"]=AutoResearch,["last_recipe_unlock"]=_lastDiscovery?.WireText,["body_preferences"]=Behavior.Snapshot(),
+        };
+    }
 }
 
 [HarmonyPatch(typeof(NPC_Manager), "UserCode_CmdDismissEmployeeData__Int32")]

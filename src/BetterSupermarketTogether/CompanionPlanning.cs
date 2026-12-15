@@ -18,6 +18,7 @@ internal sealed class CompanionStep
     {
         get
         {
+            if(Kind=="research")return new ModText.Message("研究新配方，素材 #{0}",Product.Value);
             if(Kind=="guide")return new ModText.Message("帶路至貨架 {0}",Shelf);
             if(Kind=="restock")return new ModText.Message("補貨：{0}{1}",Product.HasValue?new ModText.Message("商品 #{0}",Product.Value):new ModText.Message("所有商品"),
                 Shelf!=null?(object)new ModText.Message("，貨架 {0}",Shelf):"");
@@ -26,6 +27,14 @@ internal sealed class CompanionStep
             return Completion=="continuous"?new ModText.Message("{0}（持續）",role):Completion=="one_cycle"?new ModText.Message("{0}（完成一輪）",role):
                 new ModText.Message("{0}（限時 {1} 秒）",role,Seconds);
         }
+    }
+
+    // Both a face-to-face request and assign_work use a single finite native job.
+    internal static CompanionStep ForRole(string role)
+    {
+        if (Array.IndexOf(CompanionProtocol.Roles, role) < 0) throw new ArgumentOutOfRangeException(nameof(role));
+        bool rest = role == "rest";
+        return new CompanionStep { Kind="work", Role=role, Completion=rest ? "duration" : "one_cycle", Seconds=rest ? 120 : 0 };
     }
 
     internal static bool TryParse(JObject args, bool automatic, out List<CompanionStep> steps)
@@ -123,6 +132,8 @@ internal sealed class CompanionPlanRunner
     internal CompanionStep Active { get; private set; }
     internal bool Automatic { get; private set; }
     internal bool Owns => Active != null || _queue.Count != 0 || _replacement != null || _stopping;
+    internal CompanionStep Requested => _replacement?.FirstOrDefault() ?? (_stopping ? null : Active ?? _queue.FirstOrDefault());
+    internal bool ResearchPending => _replacement != null ? _replacement.Any(step => step.Kind == "research") : Active?.Kind == "research";
     internal bool HandingOff => _stopping || _advance || _replacement != null;
     internal CompanionPlanPhase Phase { get; private set; } = CompanionPlanPhase.Idle;
     internal int EventVersion { get; private set; }
@@ -161,7 +172,7 @@ internal sealed class CompanionPlanRunner
             ModText.Message error;
             try { error=world.Start(next); }
             catch (Exception) { error="原生任務未能開始。"; }
-            if (error != null) { _queue.Clear();world.Release();Phase=CompanionPlanPhase.Failed;Status=new ModText.Message("未能完成：{0}",error);EventVersion++;return; }
+            if (error != null) { _queue.Clear();world.Release();world.Rest();Phase=CompanionPlanPhase.Failed;Status=new ModText.Message("未能完成：{0}",error);EventVersion++;return; }
             Active=next;_started=now;Phase=CompanionPlanPhase.Running;Status="執行中";
         }
         CompanionProgress progress;ModText.Message detail;
@@ -178,32 +189,15 @@ internal sealed class CompanionPlanRunner
     }
 }
 
-internal sealed class CompanionAutonomyGate
-{
-    private readonly Queue<double> _decisions = new Queue<double>();
-    private double _next;
-    private int _failures;
-    private string _fingerprint;
-    internal int DecisionsLastHour => _decisions.Count;
-    internal int Count(double now) { while(_decisions.Count>0 && now-_decisions.Peek()>=3600)_decisions.Dequeue();return _decisions.Count; }
-    internal bool TryBegin(double now,string fingerprint,bool eligible,double interval,int limit)
-    {
-        while(_decisions.Count>0 && now-_decisions.Peek()>=3600)_decisions.Dequeue();
-        if (!eligible || now<_next || _decisions.Count>=limit || fingerprint==_fingerprint) return false;
-        _decisions.Enqueue(now);_fingerprint=fingerprint;_next=now+Math.Max(60,interval);return true;
-    }
-    internal void Success() { _failures=0; }
-    internal void Failure(double now)
-    {
-        _fingerprint=null;_failures=Math.Min(4,_failures+1);_next=now+Math.Min(900,120*Math.Pow(2,_failures-1));
-    }
-    internal void Changed() { _fingerprint=null; }
-    internal void Reset() { _decisions.Clear();_next=0;_failures=0;_fingerprint=null; }
-}
-
 internal static class CompanionToolPolicy
 {
-    internal static bool Movement(string name) => name=="assistant_task" || name=="assign_staff" || name=="cancel_staff" || name=="assign_work" || name=="set_plan" || name=="cancel_plan" || name=="set_autonomy";
+    internal static bool Movement(string name) => name=="assistant_task" || name=="assign_staff" || name=="cancel_staff" || name=="assign_work" || name=="set_plan" || name=="cancel_plan" || name=="priority_layouts" || name=="store_control" || name=="research";
+    internal static bool ChangesWork(string name, JObject args)
+    {
+        string action = (string)args["action"];
+        return Movement(name) && !((name=="assistant_task" || name=="research") && action=="inspect")
+            && !(name=="priority_layouts" && action=="list") && !(name=="store_control" && action=="status");
+    }
     internal static bool Allowed(string name,bool automatic) => !automatic || name=="assign_work" || name=="set_plan" || name=="inspect_shop" || name=="inspect_staff";
     internal static bool CanHandoff(int role,int state,int equipped,bool waiting,int waitTarget)
     {
@@ -242,10 +236,25 @@ internal sealed class CompanionToolBudget
         {
             if(token is not JObject call || !CompanionProtocol.ValidateCall(call,out string name,out JObject args) ||
                 !CompanionToolPolicy.Allowed(name,automatic) || _ids.Contains((string)call["id"]) || !ids.Add((string)call["id"]))return false;
-            if(CompanionToolPolicy.Movement(name) && !(name=="assistant_task" && (string)args["action"]=="inspect"))controls++;
+            if(CompanionToolPolicy.ChangesWork(name,args))controls++;
             if(automatic && name=="set_plan" && !CompanionStep.TryParse(args,true,out _))return false;
         }
         if(Controls+controls>1)return false;
         Controls+=controls;Calls+=calls.Count;foreach(string id in ids)_ids.Add(id);return true;
+    }
+    // Harness callers make one independent request per tool call; do not cap total inspections,
+    // only keep the rule that at most one plan/mode/staff/store change happens in the 20s window.
+    internal bool AcceptHarness(JArray calls)
+    {
+        if(calls==null || calls.Count<1)return false;
+        int controls=0;
+        foreach(var token in calls)
+        {
+            if(token is not JObject call || !CompanionProtocol.ValidateCall(call,out string name,out JObject args) ||
+                !CompanionToolPolicy.Allowed(name,false))return false;
+            if(CompanionToolPolicy.ChangesWork(name,args))controls++;
+        }
+        if(Controls+controls>1)return false;
+        Controls+=controls;return true;
     }
 }

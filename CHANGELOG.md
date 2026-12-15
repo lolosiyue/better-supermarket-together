@@ -1,7 +1,39 @@
 # Changelog
 
-## Unreleased
+## 1.7.1
 
+- Put job buttons on the first page when the host clicks the companion. Assign a native cycle, deliver a research sample, rest, follow or return to work directly in game.
+- Show the pending job during handoff. Returning the companion to her role leaves other employees’ assignments in place.
+- Keep social actions on a separate page.
+
+## 1.7.0
+
+- Replace the host's primary employee interaction with a visit menu for the companion and a name and role display for other employees.
+- Add facial reactions, a closing reminder, a high five and a next-day greeting for a kept promise.
+- Harness bridge 0.3.0 saves visits by shop, restores same-day promises and sends the bound session an event for each first interaction of the day.
+
+## 1.6.1
+
+- Remove early closure from the Harness tools. The native game closes the store and stops the clock at 22:30. Reject late reopen requests, and wait for a status check before reporting that an opening request succeeded.
+
+## 1.6.0
+
+- Automatically bind and name the host's first employee slot. Persist manual overrides per shop.
+- Add the research station tool for inspection, one sample delivery and ongoing research. F7 also controls automatic research. The game handles the timer and recipe unlocks.
+
+## 1.5.1
+
+- Harness bridge 0.2.0 owns shop memories and affinity. The bound session can inspect five relationship stages, recent days, shop notes and migrated records with supermarket_memory.
+- Game observations drive progression with duplicate protection and a daily limit. Local tools only change physical behavior settings.
+- The offline importer backs up legacy data before transferring it to the plugin.
+
+## 1.5.0
+
+- Forward native T chat to the bound DeepSeek Harness session, including ordinary messages without @. Explicit mentions of other players stay in the game. Employee binding is required for game tools only.
+- Remove direct model requests, the fallback provider, local conversation tracking and the F7 chat and API controls. F7 retains companion management. Legacy shop data is preserved when saving body settings.
+- Use the local dsh-supermarket-bridge Cordis plugin for replies, game events, mood, store context and validated game tools.
+
+### Earlier development notes
 - Add facial expressions: the loader now imports the face mesh's 23 morph targets (115 blend shapes across 5 primitives) with a fast dense reader and maps the VRM 1.0 preset expressions onto them. A face layer blends a mood/energy resting face, short event reactions (requested work done/failed, rice snack, strike, greeting wave, stare reactions, relationship stage up), natural blinking (2-6s, occasional double, slower when tired, damped by strong emotions per the VRM blend override) and talking mouth shapes timed to each chat line she sends. Replies may start with a hidden [happy]/[sad]/[angry]/[surprised]/[relaxed] tag that sets her expression. Eye bones are not used (only 42 vertices are weighted to them). Eating keeps a neutral face. 15 new checks (434 total); in-game appearance is unverified.
 - Add relationship and daily diary, stored in the existing per-shop companion memory (older files load with empty data; damaged values are repaired). Affinity 0-1000 in five stages grows only from observed interaction with a 60-point daily cap (first chat, chats, new game day, requested work done, answering her greeting, company walks); stage shapes tone via context, follow/company distance shrinks to 2.2m from close friend, and at the top stage she comes over when the host is AFK for 5 minutes. She notices real-day absences. At closing a tool-free API call writes a one-to-two sentence first-person diary entry from the day's notes; 14 days are kept and older weeks are condensed into a long-term memory. Recent entries are sent as shared_memories and shown in F7. Remark replies are no longer labelled as autonomous decisions. 28 new checks (419 total); live diary text and tone are unverified.
 - Talk to the companion from the native game chat: host messages starting with `@` (or full-width `＠`) are sent to the companion, with an optional leading alias (`DS`, `AI`, `DeepSeek`, the bound employee's name) stripped; `@<other player>` stays a normal mention. Replies appear in the game chat under the employee's name, split into at most 8 lines of 200 characters with rich-text markers neutralised. Errors and busy notices are shown only to the host. `[Companion] GameChat` turns it off; `GameChatBroadcast = false` keeps replies host-only. 14 new chat parsing checks pass; in-game chat delivery is unverified.

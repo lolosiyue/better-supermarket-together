@@ -55,13 +55,16 @@ internal static class ProductionAutomation
 
 	private static HashSet<int> _ingredientPids;
 
+    private static readonly FieldInfo RecipeField = AccessTools.Field(typeof(ManufacturingBase), "baseRecipes");
+    internal static string[] BaseRecipes(ManufacturingBase instance) => RecipeField?.GetValue(instance) as string[];
+
     internal static bool IsProductionIngredient(int productId)
     {
         if (_ingredientPids == null)
         {
             var instance = ManufacturingBase.Instance;
             // Retry after loading rather than permanently caching an empty ingredient set.
-            if (instance == null || !(AccessTools.Field(typeof(ManufacturingBase), "baseRecipes")?.GetValue(instance) is string[] recipes) || recipes.Length == 0)
+            if (instance == null || !(BaseRecipes(instance) is string[] recipes) || recipes.Length == 0)
                 return false;
             _ingredientPids = new HashSet<int>();
             foreach (string recipe in recipes)
@@ -392,6 +395,21 @@ internal static class ProductionAutomation
     private static bool Queue(NPC_Manager manager, ManufacturingProduction[] tables, int product, string recipe, out string destination)
     {
         destination = null;
+        // Balance across workbenches first: the management desk fills tables in its own
+        // list order, so adding only a couple of jobs per scan can starve the later
+        // machines forever while the earlier ones keep getting refilled.
+        ManufacturingProduction direct = null;
+        foreach (var table in tables)
+        {
+            if (table == null || !table.isServer || table.productQueue == null || table.combinableQueue == null ||
+                table.productQueue.Count != table.combinableQueue.Count || table.productQueue.Count > 2) continue;
+            if (direct == null || table.productQueue.Count < direct.productQueue.Count) direct = table;
+        }
+        if (direct != null && TryQueueWorkbench(direct, product, recipe))
+        {
+            destination = "workbench:" + direct.name;
+            return true;
+        }
         ManufacturingDesk selected = null;
         if (manager.manufacturingDesksList != null)
             foreach (var obj in manager.manufacturingDesksList)
@@ -481,7 +499,7 @@ internal static class ProductionAutomation
 		return value;
 	}
 
-	private static string ManufacturingName(int productId)
+	internal static string ManufacturingName(int productId)
 	{
 		try
 		{

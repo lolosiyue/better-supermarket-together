@@ -1,6 +1,4 @@
 using BetterSupermarketTogether;
-using System.Net;
-using System.Text;
 using Newtonsoft.Json.Linq;
 
 try
@@ -8,10 +6,10 @@ try
 int checks = 0;
 void Check(bool condition, string name) { if (!condition) throw new Exception(name); checks++; Console.WriteLine("PASS " + name); }
 void Reject(Action action, string name) { try { action(); } catch { checks++; Console.WriteLine("PASS " + name); return; } throw new Exception(name); }
-async Task RejectAsync(Func<Task> action, string name) { try { await action(); } catch { checks++; Console.WriteLine("PASS " + name); return; } throw new Exception(name); }
 JObject Call(string name, string args) => new JObject { ["id"]="call_1",["type"]="function",["function"]=new JObject { ["name"]=name,["arguments"]=args } };
-CacheChecks.Run(Check);
 PlanningChecks.Run(Check);
+ResearchChecks.Run(Check);
+StoreClockChecks.Run(Check);
 LocalizationChecks.Run(Check);
 MotionChecks.Run(Check);
 StaffCommandChecks.Run(Check);
@@ -22,8 +20,8 @@ SocialChecks.Run(Check);
 AssistantChecks.Run(Check);
 ChatChecks.Run(Check);
 PresenceChecks.Run(Check);
-BondChecks.Run(Check);
 FaceChecks.Run(Check);
+HarnessChecks.Run(Check);
 var rigs=JArray.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"employee-bone-names.json")));
 Check(rigs.Count==7,"all seven native employee models covered");
 foreach(var rig in rigs) {
@@ -70,13 +68,13 @@ Mirror.NetworkServer.active=true;
 EmployeeSaveCapacityPatch.Prefix(new SaveBehaviour { NPCManager=new UnityEngine.GameObject(joiningEmployeeManager) },savedEmployees);
 Check(joiningEmployeeManager.hiredEmployeesData.Length==28,"active host retains staff load expansion");
 if (args.Contains("--staff-only")) { Console.WriteLine($"Staff load regression passed ({checks} checks). No game save was modified."); return 0; }
-Check(CompanionProtocol.Endpoint("https://api.deepseek.com/").AbsoluteUri == "https://api.deepseek.com/chat/completions", "official endpoint");
-Check(CompanionProtocol.Endpoint("http://127.0.0.1:9999/v1").AbsoluteUri == "http://127.0.0.1:9999/v1/chat/completions", "local compatible endpoint");
-foreach (var endpoint in new[] { "http://example.com", "https://key@example.com", "https://example.com?key=secret", "file:///tmp/api", "garbage" }) Reject(()=>CompanionProtocol.Endpoint(endpoint),"invalid endpoint " + endpoint.Split(':')[0]);
 foreach (string role in CompanionProtocol.Roles) Check(CompanionProtocol.ValidateCall(Call("assign_work","{\"role\":\""+role+"\"}"),out _,out _),"native job " + role);
 foreach (var bad in new[] { Call("execute_code","{}"), Call("assign_work","{\"role\":\"delete_save\"}"), Call("assign_work","{\"role\":2}"), Call("assign_work","{\"role\":\"restock\",\"employee\":2}"), Call("assign_work","{"), Call("remember","{\"fact\":\"\"}"), Call("forget_memory","{\"number\":0}"), Call("forget_memory","{\"number\":1.5}"), Call("remember","{\"fact\":\""+new string('a',201)+"\"}") })
     Check(!CompanionProtocol.ValidateCall(bad,out _,out _),"reject unsupported or malformed tool");
-Check(CompanionProtocol.ValidateCall(Call("remember","{\"fact\":\"我叫阿明\"}"),out _,out _),"Chinese persistent fact");
+Check(!CompanionProtocol.ValidateCall(Call("remember","{fact:'我叫阿明'}"),out _,out _),"game cannot store personal facts");
+Check(!CompanionProtocol.ValidateCall(Call("set_behavior","{fact:'我叫阿明'}"),out _,out _),"personal notes cannot masquerade as behavior");
+Check(CompanionProtocol.ValidateCall(Call("set_behavior","{fact:'行為偏好｜看著我：關'}"),out _,out _),"explicit behavior change");
+Check(CompanionProtocol.ValidateCall(Call("reset_behavior","{key:'看著我'}"),out _,out _) && !CompanionProtocol.ValidateCall(Call("reset_behavior","{key:'玩家姓名'}"),out _,out _),"only behavior keys can be removed from game settings");
 Check(!CompanionProtocol.ValidateCall(Call("forget_memory","{\"number\":"+new string('9',100)+"}"),out _,out _),"oversized integer cannot crash dispatcher");
 Check(!CompanionProtocol.ValidateCall(new JObject{["type"]="function",["id"]="1",["function"]="invalid"},out _,out _),"malformed function object cannot crash dispatcher");
 Check(!CompanionProtocol.ValidateCall(Call("assign_work","{\"role\":\"restock\",\"role\":\"rest\"}"),out _,out _),"duplicate JSON properties rejected");
@@ -86,10 +84,16 @@ try {
     string path=Path.Combine(dir,"memory.json");
     var memory=new CompanionMemory { EmployeeIndex=3,EmployeePrefab="17",EmployeeName="小魚" };
     memory.Facts.Add("玩家叫阿明");
-    for(int i=0;i<45;i++) memory.Add(i%2==0?"user":"assistant",new string('魚',2000));
-    Check(memory.History.Count==40,"bounded recent dialogue");
     memory.Save(path); var loaded=CompanionMemory.Load(path);
-    Check(loaded.EmployeeIndex==3 && loaded.EmployeeName=="小魚" && loaded.Facts.Single()=="玩家叫阿明" && loaded.History.Count==40,"UTF-8 memory restart at maximum size");
+    Check(loaded.EmployeeIndex==3 && loaded.EmployeeName=="小魚" && loaded.Facts.Single()=="玩家叫阿明","shop binding and settings survive restart");
+    var legacy = JObject.Parse(File.ReadAllText(path));
+    Check(legacy["History"] == null && legacy["Diary"] == null, "new shop settings do not create chat history or diary");
+    legacy["History"] = JArray.Parse("[{role:'user',text:'舊訊息'}]");
+    legacy["Diary"] = JObject.Parse("{Notes:['舊記事']}");
+    File.WriteAllText(path,legacy.ToString());
+    memory=CompanionMemory.Load(path);
+    memory.Save(path);
+    Check(JToken.DeepEquals(legacy,JObject.Parse(File.ReadAllText(path))),"legacy conversation and diary survive a settings update");
     memory.Save(path); Check(File.Exists(path+".bak"),"atomic save retains prior version");
     Check(CompanionProtocol.SaveKey("shop1.es3")!=CompanionProtocol.SaveKey("shop2.es3"),"separate shop memory");
     Check(CompanionProtocol.SaveKey("../../bad.es3").Length==24 && !CompanionProtocol.SaveKey("../../bad.es3").Contains('/'),"save filename cannot escape directory");
@@ -97,34 +101,7 @@ try {
     Check(File.ReadAllText(path)=="{broken","corrupt memory is not overwritten by load");
 } finally { Directory.Delete(dir,true); }
 
-var handler=new FakeHandler(); using var client=new HttpClient(handler);
-var messages=new JArray(new JObject{["role"]="user",["content"]="幫我補貨"});
-handler.Reply="{\"choices\":[{\"finish_reason\":\"tool_calls\",\"message\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"id\":\"c1\",\"type\":\"function\",\"function\":{\"name\":\"assign_work\",\"arguments\":\"{\\\"role\\\":\\\"restock\\\"}\"}}]}}]}";
-var response=await CompanionProtocol.Complete(client,CompanionProtocol.Endpoint("https://example.com"),"test-secret","test-model",messages,true,CancellationToken.None);
-Check(response["tool_calls"]?.Count()==1,"real transport decodes tool response");
-var sent=JObject.Parse(handler.Body);
-Check((string)sent["thinking"]?["type"]=="disabled" && (string)sent["model"]=="test-model" && sent["tools"]?.Count()==11 &&
-    sent["tools"].Select(x=>(string)x["function"]?["name"]).Contains("assign_staff"),"non-thinking tool request includes staff dispatch schema");
-Check(handler.Auth=="Bearer test-secret" && !handler.Body.Contains("test-secret"),"credential stays in authorization header");
-handler.Reply="{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"收到\"}}]}";
-response=await CompanionProtocol.Complete(client,CompanionProtocol.Endpoint("http://localhost:8888/v1"),"","test-model",messages,false,CancellationToken.None);
-var followupPayload=JObject.Parse(handler.Body);
-Check((string)response["content"]=="收到" && JToken.DeepEquals(sent["tools"],followupPayload["tools"]) && (string)followupPayload["tool_choice"]=="auto" && handler.Auth==null,"followup keeps identical tool schema and choice while allowing keyless local endpoint");
-CompanionUsage capturedUsage=null;
-handler.Reply="{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"content\":\"ok\"}}],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":2,\"prompt_cache_hit_tokens\":70,\"prompt_cache_miss_tokens\":30}}";
-await CompanionProtocol.Complete(client,CompanionProtocol.Endpoint("https://example.com"),"fake","model",messages,true,CancellationToken.None,u=>capturedUsage=u);
-Check(capturedUsage?.Hit==70 && capturedUsage.Milliseconds>=0,"real transport reports response usage and elapsed time");
-handler.Reply="{\"choices\":[{\"finish_reason\":\"tool_calls\",\"message\":{\"content\":null,\"tool_calls\":[{\"id\":\"bad\"}]}}]}";
-await RejectAsync(()=>CompanionProtocol.Complete(client,CompanionProtocol.Endpoint("https://example.com"),"fake","model",messages,false,CancellationToken.None),"extra tool calls in final-response stage are rejected client-side");
-handler.Status=HttpStatusCode.Unauthorized;
-await RejectAsync(()=>CompanionProtocol.Complete(client,CompanionProtocol.Endpoint("https://example.com"),"fake","model",messages,true,CancellationToken.None),"HTTP 401 fails without executing commands");
-handler.Status=HttpStatusCode.OK;
-handler.Reply="{\"choices\":[{\"finish_reason\":\"length\",\"message\":{\"tool_calls\":[]}}]}";
-await RejectAsync(()=>CompanionProtocol.Complete(client,CompanionProtocol.Endpoint("https://example.com"),"fake","model",messages,true,CancellationToken.None),"truncated model response rejected");
-handler.Reply=new string('x',262145);
-await RejectAsync(()=>CompanionProtocol.Complete(client,CompanionProtocol.Endpoint("https://example.com"),"fake","model",messages,true,CancellationToken.None),"oversized API response rejected");
-using(var cancellation=new CancellationTokenSource()) { cancellation.Cancel(); await RejectAsync(()=>CompanionProtocol.Complete(client,CompanionProtocol.Endpoint("https://example.com"),"fake","model",messages,true,cancellation.Token),"cancelled request stops transport"); }
-Console.WriteLine($"Completed {checks} checks. No live API was called.");
+Console.WriteLine($"Completed {checks} checks.");
 return 0;
 }
 catch(Exception error)
@@ -132,14 +109,4 @@ catch(Exception error)
     // A failed check must return a failing exit code, not open a Windows crash dialog.
     Console.Error.WriteLine("FAIL: "+error);
     return 1;
-}
-
-sealed class FakeHandler : HttpMessageHandler {
-    public string Reply="",Body="",Auth;
-    public HttpStatusCode Status=HttpStatusCode.OK;
-    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken cancellationToken) {
-        cancellationToken.ThrowIfCancellationRequested();
-        Auth=request.Headers.Authorization?.ToString(); Body=await request.Content.ReadAsStringAsync(cancellationToken);
-        return new HttpResponseMessage(Status) { Content=new StringContent(Reply,Encoding.UTF8,"application/json") };
-    }
 }

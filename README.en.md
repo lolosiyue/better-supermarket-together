@@ -1,18 +1,18 @@
 # Better Supermarket Together
 
-**1.4.3 restores original roles after temporary duties and adds a rare rice break.** While resting empty-handed without a plan, the companion can approach a stocked shelf, consume one randomly selected rice variety and play an eight-second bowl/spoon pose. The cooldown is 20–40 minutes of game time, at most once per game day. 275 automated checks pass; in-game animation and multiplayer acceptance remain pending. See [role return and rice break](docs/DEEPSEEK-RICE-AND-RETURN.md).
+**1.7.1 | Click your companion to assign work**
 
-**1.4.2 adds staff coordination through DeepSeek.** Ask in F7 to assign other hired employees by name or employee number, including multi-employee batches, safe handoff, cancellation and confirmed role results. Includes the avatar motion preview. 244 automated checks pass; in-game dispatch and animation acceptance remain pending. See [staff commands](docs/DEEPSEEK-STAFF-COMMANDS.md).
+As host, click your companion and select a job. Native jobs run for one cycle, then resume the previous duty. Research sends one sample to the recipe station. Dispatch works offline. Open Greetings & high fives for the social menu.
 
-**1.4.1 centralizes companion UI translations.** Work states, errors, steps and cache captions share one Chinese/English catalog. New execution notices can switch language after reload; explicit plan phases remain independent of displayed text. See [companion localization](docs/COMPANION-LOCALIZATION.md).
+The host's first employee slot is bound and renamed to DeepSeek 娘 once occupied. Use F7 to enable automatic research for this session or T to request one sample delivery. Each accepted sample uses one warehouse item. The game controls research time and unlocks.
 
-**1.4.0 adds autonomous companion planning, product/shelf restocking targets, host following and ordered tasks.** F7 provides autonomy, stop-plan and aim-at-shelf controls. Plans hand over carried goods safely and stop on failure. Autonomy is opt-in for each shop session, with a default 120-second minimum decision interval and 20 decisions per rolling hour. See [work plans](docs/DEEPSEEK-WORK-PLANS.md).
+The MOD includes the local HTTP client. The optional [DeepSeek Harness plugin](https://github.com/lolosiyue/dsh-supermarket-bridge) registers the game tools, routes chat and stores shop memories. The two communicate over loopback HTTP on port 18791. No separate MCP server is needed.
 
-**1.3.2 improves companion prompt-cache reuse and adds measured usage in F7.** Stable system/tools, append-only exact turn history and a bounded session ledger preserve reusable prefixes. Final-only replies retain the same tool schema/choice while client-side code rejects additional tool actions. Cache rates are token-weighted from reported usage; missing counters show as unreported. See [cache details and synthetic measurements](docs/DEEPSEEK-CACHE.md).
+Harness bridge 0.3.1 stores per-shop affinity and notes. See the [migration guide](https://github.com/lolosiyue/dsh-supermarket-bridge#readme) before upgrading.
 
-**1.3.1 fixes the DeepSeek avatar integration for all seven native Generic Bip01 employee rigs.** It transfers evaluated bone poses from the native rig and automatically retries when the model is not yet available. 74 automated checks pass; actual in-game rendering/animation acceptance is still pending. Existing companion chat, memory and job assignment remain unchanged.
+Press T and send a normal game message to the [bound Harness session](https://github.com/lolosiyue/dsh-supermarket-bridge#readme). No @ or employee binding is required for chat. F7 manages employee binding and work plans. Native chat and companion replies are visible to the room by default.
 
-**1.3.0 adds a host-only DeepSeek employee companion.** Press F7, bind one hired employee, configure an API key, then chat, retain local per-shop preferences and assign native jobs in natural language. The bundled DeepSeek-chan VRM is separately licensed CC BY-NC-SA 4.0 (attribution, noncommercial, share alike), independently of the MIT code. Full setup, credits, limitations and validation are in [the companion guide](docs/DEEPSEEK-COMPANION.md). GUI/model/live-API acceptance is incomplete; the initial plugin loaded and 47 automated checks passed.
+The bundled DeepSeek-chan VRM is separately licensed CC BY-NC-SA 4.0 (attribution, noncommercial, share alike), independently of the MIT code. See [the companion guide](docs/DEEPSEEK-COMPANION.md) for setup and credits.
 
 English · [繁體中文](README.md)
 
@@ -83,6 +83,8 @@ Use **F10 → UI language** to cycle through `Auto`, `English`, and `Traditional
 | --- | --- |
 | Manager board → Mods, or F10 | Open/close settings. Page 1 contains the main options; page 2 contains category stock thresholds. |
 | F10 → Employee names → Name style | Switch between Chinese and English, then use an individual random-name button or randomize everyone. Switching the style alone does not rename anyone. |
+| T | Send host chat to the bound Harness session. |
+| F7 | Manage binding, automatic research, shelf selection and work plans. |
 | F8 | Toggle the top-left status overlay. |
 | F9 | Show the full status report. |
 | F11 | Write employee, capacity, recipe, per-product stock, and purchase-skip diagnostics to `BepInEx/LogOutput.log`. |
@@ -164,7 +166,7 @@ Requires a .NET SDK (the local build uses .NET 10), plus your installed game and
 ./package.ps1 -GameDir 'D:\SteamLibrary\steamapps\common\Supermarket Together'
 ```
 
-`build.ps1` builds Release. `package.ps1` builds and produces `artifacts/BetterSupermarketTogether-1.2.10.zip`. You can also set `SUPERMARKET_TOGETHER_DIR` or call `dotnet build -c Release -p:GameDir="path to game"` directly.
+Run `./download-model.ps1` before packaging. `./package.ps1` builds the MOD and writes `artifacts/BetterSupermarketTogether-1.7.1.zip`. To include the Harness plugin and run its end-to-end test, first run `git submodule update --init -- harness-bridge`. A checkout with no submodule builds a standalone MOD. Set `SUPERMARKET_TOGETHER_DIR` to omit `-GameDir`.
 
 ## Scope and current status
 

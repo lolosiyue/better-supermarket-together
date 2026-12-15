@@ -46,6 +46,7 @@ internal static partial class SettingsPanelUI
 	{
 		get
 		{
+			if (VisitOpen) return true;
 			if (_panel != null)
 			{
 				return _panel.activeSelf;
@@ -68,6 +69,8 @@ internal static partial class SettingsPanelUI
 
 	public static void ResetForSceneChange()
 	{
+        CloseVisit();
+        _visit = null;
         CloseCompanion();
         ReleasePlayer();
         _page4 = null;
@@ -95,7 +98,7 @@ internal static partial class SettingsPanelUI
 	{
         if (!BetterSupermarketPlugin.IsHost) return;
         ModText.Refresh();
-        if (PanelOpen) RefreshValues();
+        if (_panel != null && _panel.activeSelf) RefreshValues();
 		if (_buttonCreated)
 		{
 			return;
@@ -162,6 +165,7 @@ internal static partial class SettingsPanelUI
 	public static void TogglePanel()
 	{
         if (!BetterSupermarketPlugin.IsHost) return;
+        if (VisitOpen) { CloseVisit(); return; }
         CloseCompanion();
 		if (_panel == null)
 		{
@@ -217,9 +221,10 @@ internal static partial class SettingsPanelUI
 		Cursor.visible = _wasCursorVisible;
 	}
 
-	// Called every host frame: Escape closes the panel, deferred chat submit, resolution changes.
+	// Called every host frame: Escape closes the current panel.
 	internal static void Tick()
 	{
+		RefreshVisit();
 		bool typing = Typing;
 		if (PanelOpen)
 		{
@@ -238,7 +243,6 @@ internal static partial class SettingsPanelUI
 			}
 		}
 		_typingLastFrame = typing;
-		ProcessPendingSubmit();
 	}
 
 	// Never shrink below the original layout on small screens (unless it would not fit), but grow on 1440p/4K.
@@ -433,6 +437,7 @@ internal static partial class SettingsPanelUI
 			if (BetterSupermarketPlugin.IsHost && PanelOpen) TogglePanel();
 		});
 		_backdrop = gameObject2;
+        _backdrop.SetActive(false);
 		_panel = NewRect(gameObject.transform, "Panel", new Vector2(PanelWidth, PanelHeight), Vector2.zero, new Color(0.1f, 0.12f, 0.15f, 0.97f));
 		_page1 = NewStretch(_panel.transform, "Page1");
 		_page2 = NewStretch(_panel.transform, "Page2");

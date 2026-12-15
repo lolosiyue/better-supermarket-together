@@ -16,7 +16,9 @@ internal static class ChatChecks
         check(Parse("@DSL 是什麼",out p) && p=="DSL 是什麼","alias must end at a word boundary");
         check(!Parse("@Bob 你好",out _),"mentioning another player is not sent to the companion");
         check(!Parse("@阿明 過來",out _),"mentioning a Chinese player name is ignored");
-        check(!Parse("你好 @DS",out _) && !Parse("@",out _) && !Parse("@DS",out _) && !Parse(null,out _),"messages without a leading @ or prompt are ignored");
+        check(Parse("  幫我去補貨  ",out p) && p=="幫我去補貨","plain native T chat is forwarded without a mention");
+        check(Parse("你好 @DS",out p) && p=="你好 @DS","a mention inside a sentence stays intact");
+        check(!Parse(" ",out _) && !Parse("@",out _) && !Parse("@DS",out _) && !Parse(null,out _),"empty messages and bare aliases are ignored");
         check(CompanionChatPolicy.Plain("<color=red>x</color>")=="＜color=red＞x＜/color＞","model text cannot inject chat rich text");
         var chunks=CompanionChatPolicy.Chunks("第一行\r\n\n"+new string('字',450));
         check(chunks.Count==4 && chunks[0]=="第一行" && chunks.Skip(1).All(x=>x.Length<=CompanionChatPolicy.ChunkLength),"replies split by line and length");
@@ -25,7 +27,6 @@ internal static class ChatChecks
         check(CompanionChatPolicy.Chunks("  \n ").Count==0,"blank replies produce no chat lines");
         check(CompanionChatPolicy.IsSkip("SKIP") && CompanionChatPolicy.IsSkip(" skip。") && CompanionChatPolicy.IsSkip("") && !CompanionChatPolicy.IsSkip("不要 skip 我啦"),"SKIP remarks are recognised without swallowing real lines");
         check(CompanionChatPolicy.TypingDelay("好",false)==.6f && CompanionChatPolicy.TypingDelay(new string('字',200),false)==3.5f && CompanionChatPolicy.TypingDelay("補好了",true)<CompanionChatPolicy.TypingDelay("補好了",false),"typing delay is bounded and shorter for the first line");
-        check(CompanionContext.Prefix("persona").StartsWith("persona"+CompanionContext.Voice) && CompanionContext.Voice.Contains("NO_PLAYER_MESSAGE"),"voice guidance follows the persona in the stable prefix");
 
         var mood=new CompanionMood();
         mood.Observe(0,false,1);

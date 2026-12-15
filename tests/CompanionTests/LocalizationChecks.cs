@@ -18,7 +18,7 @@ internal static class LocalizationChecks
             var extracted=keyPattern.Matches(File.ReadAllText(Path.Combine(source,"ModText.Catalog.cs"))).Select(x=>Regex.Unescape(x.Groups[1].Value)).ToArray();
             check(extracted.Length==extracted.Distinct().Count() && extracted.Length==ModText.Catalog.Count,"central catalog has no duplicate or lost translation entries");
             var missing=new List<string>();
-            foreach(string file in new[]{"DeepSeekCompanion.cs","CompanionPlanning.cs","CompanionWorkWorld.cs","CompanionStaffCommands.cs","CompanionStaffWorld.cs","CompanionRiceBreak.cs","CompanionPanelUI.cs","CompanionUsage.cs"})
+            foreach(string file in new[]{"DeepSeekCompanion.cs","CompanionPlanning.cs","CompanionWorkWorld.cs","CompanionStaffCommands.cs","CompanionStaffWorld.cs","CompanionRiceBreak.cs","CompanionPanelUI.cs","CompanionResearch.cs","CompanionVisit.cs","CompanionVisitUI.cs"})
                 foreach(string line in File.ReadLines(Path.Combine(source,file)))
                 {
                     if(line.Contains("ModText.Description(") || line.TrimStart().StartsWith("//"))continue;
@@ -41,8 +41,6 @@ internal static class LocalizationChecks
                 catch(FormatException) { invalid.Add(entry.Key); }
             }
             check(invalid.Count==0,"all catalog translations preserve usable format placeholders: "+string.Join("; ",invalid));
-            try { CompanionProtocol.Endpoint("invalid"); }
-            catch(ArgumentException error) { check(ModText.Catalog.ContainsKey(error.Message) && !Regex.IsMatch(new ModText.Message(error.Message).Render(true),@"[\u3400-\u9fff]"),"API configuration validation uses the same translation catalog"); }
 
             const string raw="Storage Repairs restock 待命 {0} / 牛奶";
             var selected=new ModText.Message("已選取貨架 {0} · {1}","S4",raw);
@@ -78,34 +76,11 @@ internal static class LocalizationChecks
             int failedVersion=runner.EventVersion;runner.Replace(new List<CompanionStep>{target},false);runner.Tick(1,world);
             check(runner.EventVersion>failedVersion,"identical failures in later plans have separate event revisions");
 
-            var memory=new CompanionMemory();memory.Add("user",raw);memory.AddReply(raw,false);memory.AddReply(raw,true);
             var failed=new ModText.Message("未能完成：{0}",new ModText.Message("貨架不存在或已移除：{0}","S4"));
-            memory.AddNotice(failed);
-            string wire=memory.History.Last().Text;
-            check(memory.History.Last().Display(false)=="未能完成：貨架不存在或已移除：S4" && memory.History.Last().Display(true)=="Failed: Unknown or removed shelf: S4","new execution records switch language using saved keys and arguments");
-            check(memory.History[0].Display(true)==raw && memory.History[1].Display(false)==raw,"player and model dialogue remain verbatim");
-            check(memory.History[2].Display(false)=="［自主評估］"+raw && memory.History[2].Display(true)=="[Autonomous decision] "+raw && memory.History[2].Text==raw,"automatic-reply marker localizes independently of generated dialogue");
-            var before=new CompanionContext().Begin("persona",memory.History,new JObject(),"next");
-            ModText.English=false;_ = memory.History.Last().Display(false);ModText.English=true;
-            var after=new CompanionContext().Begin("persona",memory.History,new JObject(),"next");
-            check(memory.History.Last().Text==wire && JToken.DeepEquals(before,after),"display-language changes do not rewrite canonical API history or reusable prefixes");
+            string wire=failed.WireText;
             var tool=new CompanionToolResult(failed);ModText.English=false;
             check(tool.Wire==wire && tool.Notice.ToString().Contains("未能完成："),"tool wire result and localized display notice are separate");
 
-            string directory=Path.Combine(Path.GetTempPath(),"bst-localization-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(directory);
-            try
-            {
-                string path=Path.Combine(directory,"memory.json");memory.Save(path);var loaded=CompanionMemory.Load(path);
-                check(loaded.History.Last().Display(true)==failed.Render(true) && loaded.History.Last().Display(false)==failed.Render(false) && loaded.History[2].Automatic,"localized notices and automatic markers survive UTF-8 memory reload");
-                var preview=new ModText.Message("計畫已排入，尚未完成：{0}",new ModText.Message("{0}（另有 {1} 步）",target.Label,5));
-                loaded.AddNotice(preview);loaded.Save(path);var again=CompanionMemory.Load(path);
-                check(again.History.Last().Display(false)==preview.Render(false) && again.History.Last().Display(true)==preview.Render(true),"nested plan preview fits the existing bounded memory format");
-                loaded=new CompanionMemory();loaded.Add("system","Failed: legacy untranslated text");loaded.Save(path);again=CompanionMemory.Load(path);
-                check(again.History.Single().Display(false)=="Failed: legacy untranslated text" && again.History.Single().Display(true)=="Failed: legacy untranslated text","legacy raw execution records retain their original text");
-                for(int i=0;i<45;i++)again.AddNotice(failed);
-                check(again.History.Count==40,"structured execution records retain the forty-line history limit");
-            }
-            finally { Directory.Delete(directory,true); }
             foreach(var bad in new JToken[]{
                 new JObject{["key"]="unknown",["args"]=new JArray()},
                 new JObject{["key"]="已記住：{0}",["args"]=new JArray()},
@@ -113,7 +88,7 @@ internal static class LocalizationChecks
                 new JObject{["key"]="待命",["args"]=new JArray(),["extra"]=true},
                 new JObject{["key"]="待命",["args"]=new JArray(Enumerable.Repeat("x",17))}})
             {
-                check(!ModText.Message.TryNotice(bad,out _) && new CompanionLine{Role="system",Text="raw fallback",Notice=(JObject)bad}.Display(false)=="raw fallback","invalid saved notice falls back without breaking the transcript");
+                check(!ModText.Message.TryNotice(bad,out _),"invalid saved notice is rejected");
             }
             JToken deep=new ModText.Message("待命").ToNotice();for(int i=0;i<10;i++)deep=new JObject{["key"]="已完成：{0}",["args"]=new JArray(deep)};
             check(!ModText.Message.TryNotice(deep,out _),"saved notice nesting is bounded");

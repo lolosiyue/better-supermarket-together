@@ -1,20 +1,22 @@
 # Better Supermarket Together
 
-**1.4.3：臨時派工完成後預設恢復原職，並加入低頻白飯彩蛋。** 她休息、空手且沒有計畫時，約 20–40 分鐘有一次機會走去貨架，隨機吃掉一份有貨的米商品，配合捧碗舀飯動作；每遊戲日最多一次。275 項自動檢查通過，實機動作及多人同步仍待驗收。詳見 [復職與白飯彩蛋](docs/DEEPSEEK-RICE-AND-RETURN.md)。
+**1.7.1｜點員工直接派工**
 
-**1.4.2：DeepSeek 娘可指揮其他已僱用員工。** F7 可要求「3 號去收銀、5 號去補貨」，支援名單查詢、一次多員工派工、安全交接與結果回報；另包含動畫改善測試版。244 項自動檢查通過，遊戲內派工及動畫驗收仍待完成。詳見 [員工指揮說明](docs/DEEPSEEK-STAFF-COMMANDS.md)。
+房主點 DeepSeek 娘，直接選補貨、收銀、入倉、維修、網購包裝、保安或生產送料。一般職務做一輪後交還原職。按「研究解鎖」可派她送一件樣品到研究機台。派工在遊戲內執行，Harness 離線也能用。原有互動收在「招呼與擊掌」。
+
+房主載入商店後，1 號位員工自動綁定並改名為「DeepSeek 娘」。空位會等到聘人。按 F7 可開啟自動研究，或按 T 說「幫我去研究機台解鎖新配方」。每次成功送樣會消耗一般倉庫的一件商品。詳見[研究機台與綁定](docs/DEEPSEEK-COMPANION.md)。
+
+MOD 內建本機 HTTP 用戶端。[DeepSeek Harness 插件](https://github.com/lolosiyue/dsh-supermarket-bridge) 負責註冊遊戲工具、轉送聊天及管理商店記憶。兩者透過本機 18791 連接埠通訊，無須另外架設 MCP 伺服器。
+
+好感及商店記事改由 Harness 插件 0.3.1 管理。舊版用戶請參考[搬移說明](https://github.com/lolosiyue/dsh-supermarket-bridge#readme)。
+
+房主在遊戲原生聊天送出的普通文字會同步到[已綁定的 Harness 對話](https://github.com/lolosiyue/dsh-supermarket-bridge#readme)，無須加 @。F7 可查看連線狀態、綁定員工、選取貨架和停止計畫。聊天不需先綁定員工，派工才需要。多人房內，原生聊天和預設的同伴回覆都會公開顯示。
 
 [English](README.en.md) · 繁體中文
 
-**1.4.1：統一同伴文字翻譯。** 工作狀態、錯誤、步驟及 cache 標籤使用共用中英翻譯表；新執行紀錄亦能隨語言切換，任務判斷與顯示文字分開。詳見 [同伴文字說明](docs/COMPANION-LOCALIZATION.md)。
-
-**1.4.0：同伴自主排工、指定商品／貨架補貨、跟隨房主及順序任務。** F7 可切換自主工作、查看計畫、停止計畫及選取準星所指貨架；自然語言可要求「補滿這個貨架，再去收銀」。自主模式需每次進商店後開啟，預設最短 120 秒評估一次、每小時最多 20 次決策。詳見 [工作計畫說明](docs/DEEPSEEK-WORK-PLANS.md)。
-
-**1.3.2：改善 DeepSeek 前綴快取並加入實際用量統計。** 固定角色／規則／工具、保留原始工具對話，F7 可查看 cache hit／miss、命中率及延遲。詳見 [快取說明與實測](docs/DEEPSEEK-CACHE.md)。
-
 為 **Supermarket Together** 製作的 BepInEx 5 生活品質插件，集中處理自動補貨、生產、倉庫整理、定價、促銷、清潔及員工管理。前身為 **AutoRestock2230**。
 
-**1.3.1：修正 DeepSeek 員工同伴外觀。** 支援遊戲七種員工的 Generic Bip01 骨架，模型未就緒時會自動重試。按 F7 綁定一名員工、設定 API，便可文字聊天、記住偏好並用自然語言變更工作。隨附具獨立非商業授權的 DeepSeek 娘 3D 模型。完整設定、能力限制與驗證狀態見 [同伴說明](docs/DEEPSEEK-COMPANION.md)。
+同伴可套用附帶的 DeepSeek 娘 3D 模型。模型採獨立非商業授權。詳見[同伴設定與模型署名](docs/DEEPSEEK-COMPANION.md)。
 
 本 MOD **固定只有房主可使用**，單人遊戲也屬於房主。其他玩家不需安裝；即使安裝，加入別人的房間時也不會啟用自動化、插件介面、快捷鍵或翻譯覆蓋。房主修改的遊戲狀態仍透過遊戲原生多人同步傳給其他玩家。
 
@@ -80,7 +82,8 @@
 | 入口 | 功能 |
 | --- | --- |
 | 管理看板 → 插件，或 F10 | 開關設定面板；第 1 頁為主要設定，第 2 頁為分類庫存門檻。 |
-| F7，或 F10 → DeepSeek 同伴 | 綁定員工、聊天、記憶、API、自主工作、工作計畫及指向貨架；首次需自行填入金鑰。 |
+| T | 使用遊戲原生聊天，將房主送出的文字傳給 Harness。 |
+| F7，或 F10 → DeepSeek 同伴 | 管理員工綁定、自動研究、工作計畫、指向貨架及連線狀態。 |
 | F10 → 員工改名 → 隨機風格 | 切換 `中文 / Chinese` 與 `英文 / English`，再點個別「隨機」或「全部隨機改名」。切換風格本身不會更改員工名字。 |
 | F8 | 開關左上角狀態列。 |
 | F9 | 顯示完整狀態報告。 |
@@ -163,7 +166,7 @@ NeutralEnglishNames = Alex Morgan,Taylor Reed,Jordan Parker
 ./package.ps1 -GameDir 'D:\SteamLibrary\steamapps\common\Supermarket Together'
 ```
 
-`build.ps1` 編譯 Release；`package.ps1` 會先編譯再產生 `artifacts/BetterSupermarketTogether-1.3.2.zip`。完整打包前執行 `download-model.ps1` 取得固定雜湊的模型及保留隨附署名條款。也可以設定環境變數 `SUPERMARKET_TOGETHER_DIR`，或直接傳入 `dotnet build -c Release -p:GameDir="遊戲路徑"`。
+打包前先執行 `./download-model.ps1` 取得已核對雜湊的模型。`./package.ps1` 會編譯 MOD 並產生 `artifacts/BetterSupermarketTogether-1.7.1.zip`。若要一併打包 Harness 插件及執行跨倉庫連線測試，請先執行 `git submodule update --init -- harness-bridge`。未下載子模組時只打包 MOD。設定 `SUPERMARKET_TOGETHER_DIR` 後可省略 `-GameDir`。
 
 ## 使用範圍與目前狀態
 

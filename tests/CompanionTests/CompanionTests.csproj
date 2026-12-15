@@ -8,21 +8,22 @@
     <Compile Include="../../src/BetterSupermarketTogether/CompanionSocialPolicy.cs" Link="CompanionSocialPolicy.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/CompanionBehaviorPreferences.cs" Link="CompanionBehaviorPreferences.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/CompanionLifePolicy.cs" Link="CompanionLifePolicy.cs" />
+    <Compile Include="../../src/BetterSupermarketTogether/CompanionResearchPolicy.cs" Link="CompanionResearchPolicy.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/CompanionRicePolicy.cs" Link="CompanionRicePolicy.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/CompanionStaffCommands.cs" Link="CompanionStaffCommands.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/CompanionMotionMath.cs" Link="CompanionMotionMath.cs" />
+    <Compile Include="../../src/BetterSupermarketTogether/CompanionStoreControl.cs" Link="CompanionStoreControl.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/CompanionProtocol.cs" Link="CompanionProtocol.cs" />
-    <Compile Include="../../src/BetterSupermarketTogether/CompanionContext.cs" Link="CompanionContext.cs" />
-    <Compile Include="../../src/BetterSupermarketTogether/CompanionUsage.cs" Link="CompanionUsage.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/CompanionPlanning.cs" Link="CompanionPlanning.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/ModText.Catalog.cs" Link="ModText.Catalog.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/ModText.Messages.cs" Link="ModText.Messages.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/CompanionRigPolicy.cs" Link="CompanionRigPolicy.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/CompanionChatPolicy.cs" Link="CompanionChatPolicy.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/CompanionMood.cs" Link="CompanionMood.cs" />
+    <Compile Include="../../src/BetterSupermarketTogether/CompanionVisitPolicy.cs" Link="CompanionVisitPolicy.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/CompanionPresence.cs" Link="CompanionPresence.cs" />
-    <Compile Include="../../src/BetterSupermarketTogether/CompanionRelationship.cs" Link="CompanionRelationship.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/CompanionFacePolicy.cs" Link="CompanionFacePolicy.cs" />
+    <Compile Include="../../src/BetterSupermarketTogether/CompanionHarnessClient.cs" Link="CompanionHarnessClient.cs" />
     <None Update="employee-bone-names.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../src/BetterSupermarketTogether/StaffCapacity.cs" Link="StaffCapacity.cs" />
     <Reference Include="Newtonsoft.Json"><HintPath>$(GameDir)/Supermarket Together_Data/Managed/Newtonsoft.Json.dll</HintPath></Reference>

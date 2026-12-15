@@ -13,7 +13,7 @@ internal static class ProductionLifecycle
     {
         internal int Accepted, Product = -1, Generation;
         internal string Recipe, AutoRecipe;
-        internal float Finished = -1f;
+        internal float Finished = -1f, LastAccepted = -1f;
     }
     private sealed class Collector
     {
@@ -51,7 +51,8 @@ internal static class ProductionLifecycle
     internal static bool AutoClaimed(ManufacturingProduction table)
     {
         if (!Tables.TryGetValue(table, out var state)) return false;
-        if (!BetterSupermarketPlugin.ProductionTrayEnabled || state.AutoRecipe != Head(table) || ReadyOrProducing(table))
+        if (!BetterSupermarketPlugin.ProductionTrayEnabled || state.AutoRecipe != Head(table) || ReadyOrProducing(table) ||
+            state.LastAccepted < 0f || Time.unscaledTime - state.LastAccepted > 30f)
             state.AutoRecipe = null;
         return state.AutoRecipe != null;
     }
@@ -70,7 +71,12 @@ internal static class ProductionLifecycle
 
     internal static void Accepted(ManufacturingProduction table)
     {
-        if (BetterSupermarketPlugin.IsHost && table.isServer) Tables.GetValue(table, _ => new TableState()).Accepted++;
+        if (BetterSupermarketPlugin.IsHost && table.isServer)
+        {
+            var acceptedState = Tables.GetValue(table, _ => new TableState());
+            acceptedState.Accepted++;
+            acceptedState.LastAccepted = Time.unscaledTime;
+        }
     }
 
     internal static void Started(ManufacturingProduction table)

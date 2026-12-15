@@ -32,6 +32,11 @@ internal sealed class CompanionAvatar : MonoBehaviour
     private CompanionFaceRig _faceRig;
     internal bool CanIdlePose => Ready && _ricePose==null && _idlePose==null;
     internal void BeginIdlePose(int kind,Vector3? lookTarget=null) { if(CanIdlePose)_idlePose=new CompanionIdlePose(kind,Time.time,lookTarget); }
+    internal bool ReactingToVisit => _idlePose?.IsVisit == true;
+    internal void React(int kind, Vector3 eye)
+    {
+        if (Ready && _ricePose == null) _idlePose = new CompanionIdlePose(kind, Time.time, eye, visit: true);
+    }
     internal void StopIdlePose() => _idlePose?.Stop(Time.time);
     private Dictionary<string,Transform> _human;
     private float _riceStarted;

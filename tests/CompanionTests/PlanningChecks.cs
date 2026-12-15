@@ -61,6 +61,44 @@ internal static class PlanningChecks
         for(int i=0;i<8;i++)check(bounded.Accept(new JArray(Call("id"+i,"inspect_shop","{query:'',offset:0}")),false),"bounded inspection budget accepts call "+(i+1));
         check(!bounded.Accept(new JArray(Call("extra","inspect_shop","{query:'',offset:0}")),false),"tool count budget caps a turn at eight calls");
 
+        foreach (var role in new[] { "restock", "checkout", "storage", "production", "orders", "repair", "security", "rest" })
+        {
+            var job = CompanionStep.ForRole(role);
+            var service = new FakeWorld();
+            var plan = new CompanionPlanRunner();
+            plan.Replace(new List<CompanionStep>{job},false);
+            plan.Tick(0,service);
+            check(plan.Requested == job && plan.Active == job && job.Kind == "work" && job.Role == role &&
+                !job.Continuous && (role == "rest" ? job.Completion == "duration" && job.Seconds == 120 : job.Completion == "one_cycle"),
+                "click starts one finite native assignment immediately: " + role);
+            service.Progress = CompanionProgress.Complete;
+            plan.Tick(120,service);
+            plan.Tick(121,service);
+            check(!plan.Owns && plan.Requested == null && service.Rests == 1 && service.Started.Count == 1,
+                "quick job hands back the original role once: " + role);
+        }
+        var handoff = new CompanionPlanRunner();
+        var carrying = new FakeWorld();
+        handoff.Replace(new List<CompanionStep>{CompanionStep.ForRole("storage")},false);
+        handoff.Tick(0,carrying);
+        carrying.Safe=false;
+        var sample = new CompanionStep{Kind="research",Product=42};
+        handoff.Replace(new List<CompanionStep>{sample},false);
+        handoff.Tick(1,carrying);
+        check(handoff.Requested == sample && handoff.Active.Role == "storage" && carrying.Started.Count == 1,
+            "menu shows requested research while the old task finishes carrying");
+        handoff.Cancel();
+        check(handoff.Requested == null,"return to role clears pending sample delivery");
+        carrying.Safe=true;
+        handoff.Tick(2,carrying);
+        check(!handoff.Owns && carrying.Started.Count == 1 && carrying.Rests == 1,
+            "cancel before handoff never starts the pending job");
+        var blocked = new FakeWorld{StartError="station busy"};
+        handoff.Replace(new List<CompanionStep>{sample},false);
+        handoff.Tick(3,blocked);
+        check(handoff.Phase == CompanionPlanPhase.Failed && blocked.Rests == 1 && !handoff.Owns,
+            "a failed start releases the temporary role");
+
         CompanionStep A()=>new CompanionStep{Kind="restock",Product=17,Shelf="S4"};
         CompanionStep B()=>new CompanionStep{Kind="work",Role="checkout",Completion="continuous"};
         var world=new FakeWorld();var runner=new CompanionPlanRunner();
@@ -95,17 +133,6 @@ internal static class PlanningChecks
         world=new FakeWorld {ThrowPoll=true};runner.Replace(new List<CompanionStep>{A(),B()},false);runner.Tick(0,world);runner.Tick(1,world);
         check(!runner.Owns && world.Started.Count==1 && runner.Phase==CompanionPlanPhase.Failed,"runtime observation exception stops plan without advancing");
 
-        var gate=new CompanionAutonomyGate();
-        check(!gate.TryBegin(0,"a",false,120,2),"disabled or busy autonomy does not consume a decision");
-        check(gate.TryBegin(0,"a",true,120,2),"enabled idle autonomy can evaluate initial shop state");
-        check(!gate.TryBegin(60,"b",true,120,2),"changed state cannot bypass cooldown");
-        check(!gate.TryBegin(120,"a",true,120,2),"unchanged state does not trigger repeated API requests");
-        check(gate.TryBegin(120,"b",true,120,2) && !gate.TryBegin(240,"c",true,120,2),"hourly decision cap is enforced");
-        check(gate.TryBegin(3600,"c",true,120,2),"rolling-hour budget expires old decisions");
-        gate.Reset();check(gate.TryBegin(0,"a",true,120,20),"new room resets decision state");
-        gate.Failure(0);check(!gate.TryBegin(119,"a",true,120,20) && gate.TryBegin(120,"a",true,120,20),"first API failure retries only after backoff even with same state");
-        gate.Failure(120);check(!gate.TryBegin(359,"a",true,120,20) && gate.TryBegin(360,"a",true,120,20),"repeated API failure doubles retry delay");
-        gate.Success();gate.Changed();check(gate.TryBegin(480,"a",true,120,20),"plan outcome can trigger fresh evaluation after cooldown");
     }
 
     private sealed class FakeWorld : ICompanionWorkWorld

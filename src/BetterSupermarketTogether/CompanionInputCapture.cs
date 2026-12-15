@@ -16,7 +16,7 @@ internal static class CompanionInputCapture
     {
         get
         {
-            // Any open mod panel (settings or chat) owns the mouse and keyboard, including Escape.
+            // Any open mod panel (settings or companion management) owns the mouse and keyboard, including Escape.
             if (SettingsPanelUI.PanelOpen || SettingsPanelUI.Typing)
             {
                 _releasePending = true;

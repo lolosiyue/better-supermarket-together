@@ -30,6 +30,7 @@ internal sealed class CompanionBehaviorPreferences
         {"不要迎接我","迎接我：關"},{"不要害羞","被注視反應：關"},{"不要打哈欠","打哈欠：關"},
         {"stop staring at me","看著我：關"},{"don't follow me after work","下班陪我：關"}
     };
+    internal static bool IsKey(string key) => Keys.Contains(key);
     internal static bool Parse(string fact,out string key,out string value)
     {
         key=value=null;
@@ -68,8 +69,7 @@ internal sealed class CompanionBehaviorPreferences
             if(facts.Count-matching>=24)return false;
             facts.RemoveAll(x=>Parse(x,out string k,out _) && k==key);
         }
-        else if(facts.Contains(saved))return true;
-        else if(facts.Count>=24)return false;
+        else return false;
         facts.Add(saved);return true;
     }
     internal static void Forget(List<string> facts,int index)

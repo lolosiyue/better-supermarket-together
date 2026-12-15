@@ -23,6 +23,7 @@ internal sealed class CompanionWorkWorld : ICompanionWorkWorld
     private NPC_Info _employee;
     private int? _originalRole;
     private CompanionStep _step;
+    private CompanionResearch _research;
     private int _nextId=1, _expectedRole, _followPreviousRole;
     private bool _handoff, _following, _oldStopped, _externalOverride;
     private bool _externalEvent;
@@ -209,6 +210,7 @@ internal sealed class CompanionWorkWorld : ICompanionWorkWorld
     }
     internal ModText.Message Validate(List<CompanionStep> steps)
     {
+        if (!steps.Any(x => x.Kind == "restock")) return null;
         Rows(null); // Register all current shelf identities before accepting any plan.
         foreach(var step in steps.Where(x=>x.Kind=="restock"))
         {
@@ -221,9 +223,15 @@ internal sealed class CompanionWorkWorld : ICompanionWorkWorld
     public ModText.Message Start(CompanionStep step)
     {
         if(_employee==null || Manager==null || !Manager.isServer)return "員工目前不可用。";
+        if (step.Kind == "research")
+        {
+            var error = CompanionResearch.Select(_employee, step.Product, out _research);
+            if (error != null) return error;
+            if (_research.Product != step.Product) return "素材或機台已變更，未投入商品。";
+        }
         if(!_originalRole.HasValue)_originalRole=_employee.taskPriority;
         _step=step;_handoff=false;_externalOverride=false;_goals.Clear();
-        int role=(step.Kind=="follow" || step.Kind=="guide")?0:step.Kind=="restock"?2:Array.IndexOf(CompanionProtocol.Roles,step.Role);
+        int role=(step.Kind=="follow" || step.Kind=="guide" || step.Kind=="research")?0:step.Kind=="restock"?2:Array.IndexOf(CompanionProtocol.Roles,step.Role);
         _followPreviousRole=_employee.taskPriority;
         if(step.Kind=="restock")
         {
@@ -247,13 +255,13 @@ internal sealed class CompanionWorkWorld : ICompanionWorkWorld
         }
         if(!SetRole(role))return "遊戲未接受職務變更。";
         _expectedRole=role;_baseline=Experience();
-        if(step.Kind=="restock" || step.Kind=="follow" || step.Kind=="guide")
+        if(step.Kind=="restock" || step.Kind=="follow" || step.Kind=="guide" || step.Kind=="research")
         {
             _employee.StopCoroutinesFromManager();_employee.state=0;RestockAssignments.ForgetTask(_employee);
             var agent=_employee.GetComponent<NavMeshAgent>();
             if(agent!=null && agent.enabled && agent.isOnNavMesh)agent.ResetPath();
         }
-        if(step.Kind=="follow" || step.Kind=="guide")
+        if(step.Kind=="follow" || step.Kind=="guide" || step.Kind=="research")
         {
             var agent=_employee.GetComponent<NavMeshAgent>();
             if(agent==null || !agent.enabled || !agent.isOnNavMesh)return "員工不在可行走區域。";
@@ -296,6 +304,7 @@ internal sealed class CompanionWorkWorld : ICompanionWorkWorld
         detail=null;
         if(_employee==null || _employee.employeeDismissed){detail="員工目前不可用。";return CompanionProgress.Failed;}
         if(_employee.taskPriority!=_expectedRole){if(!_externalOverride)_externalEvent=true;_externalOverride=true;detail="職務已由其他介面更改。";return CompanionProgress.Failed;}
+        if(step.Kind=="research") return _research.Poll(_employee,elapsed,out detail);
         if(step.Kind=="work")
         {
             if(step.Completion=="duration" && elapsed>=step.Seconds || step.Completion=="one_cycle" && Experience()>_baseline)return CompanionProgress.Complete;
@@ -379,7 +388,7 @@ internal sealed class CompanionWorkWorld : ICompanionWorkWorld
             }
             if(!HoldOriginalRole && !_externalOverride && _employee.taskPriority==0 && BetterSupermarketPlugin.IsHost)SetRole(_followPreviousRole);
         }
-        _following=false;_step=null;_handoff=false;_goals.Clear();
+        _research=null;_following=false;_step=null;_handoff=false;_goals.Clear();
     }
     public void Rest() { if(!_externalOverride && Safe && _originalRole.HasValue)SetRole(HoldOriginalRole?0:_originalRole.Value);if(!HoldOriginalRole)_originalRole=null; }
     internal bool TakeExternalEvent() { bool value=_externalEvent;_externalEvent=false;return value; }

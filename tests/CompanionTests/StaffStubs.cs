@@ -28,6 +28,7 @@ namespace HarmonyLib { [AttributeUsage(AttributeTargets.Class)] public class Har
 namespace BetterSupermarketTogether {
     internal class BetterSupermarketPlugin {
         internal static bool IsHost=>Mirror.NetworkServer.active;
+        internal static bool EnablePlugin => true;
         internal static TestLogger Log=new TestLogger();
     }
     internal class TestLogger { internal void LogInfo(string message){} }

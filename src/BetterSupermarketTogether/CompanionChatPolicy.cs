@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
 
 namespace BetterSupermarketTogether;
 
@@ -12,13 +11,13 @@ internal static class CompanionChatPolicy
     internal const int MaxChunks = 8;
     internal static readonly string[] DefaultAliases = { "DeepSeek娘", "DeepSeek 娘", "DeepSeek", "DS", "AI" };
 
-    // A message is for the companion when it starts with @ (or full-width ＠), unless the
-    // first word after @ is another player's name. A leading companion alias is stripped.
+    // Ordinary T chat goes straight through. Keep legacy mentions and skip explicit player mentions.
     internal static bool TryParse(string message, IEnumerable<string> aliases, IEnumerable<string> playerNames, out string prompt)
     {
         prompt = null;
         string text = (message ?? "").Trim();
-        if (text.Length < 2 || (text[0] != '@' && text[0] != '＠')) return false;
+        if (text.Length == 0) return false;
+        if (text[0] != '@' && text[0] != '＠') { prompt = text; return true; }
         text = text.Substring(1).TrimStart();
         string alias = (aliases ?? Enumerable.Empty<string>()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim())
             .OrderByDescending(x => x.Length).FirstOrDefault(x => StartsWithWord(text, x));
@@ -78,7 +77,7 @@ internal static class CompanionChatPolicy
     internal static bool IsSkip(string answer) =>
         string.IsNullOrWhiteSpace(answer) || answer.Trim().Trim('.', '。', '!', '！', '"', '「', '」').Equals("SKIP", StringComparison.OrdinalIgnoreCase);
 
-    // Roughly a quick typist: first line is short because the API wait already felt like typing.
+    // Roughly a quick typist: first line is short because the reply delay already felt like typing.
     internal static float TypingDelay(string line, bool first)
     {
         float seconds = .5f + (line ?? "").Length * .07f;

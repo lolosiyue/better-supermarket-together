@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
 using HarmonyLib;
 using Mirror;
@@ -7,8 +6,7 @@ using UnityEngine;
 
 namespace BetterSupermarketTogether;
 
-// Bridges the native multiplayer chat: host messages starting with @ go to the companion,
-// and replies come back as chat lines instead of only living in the F7 panel.
+// Hook the local send path only. Broadcasts, remote players and bridge replies use the receive path.
 internal static class CompanionGameChat
 {
     private struct Line { public string Speaker, Text; public bool Broadcast, Speech; public float Delay; }
@@ -62,20 +60,22 @@ internal static class CompanionGameChat
         catch (System.Exception error) { BetterSupermarketPlugin.Log.LogWarning("Companion chat line failed: " + error.Message); }
     }
 
-    internal static IEnumerable<string> PlayerNames() =>
-        Object.FindObjectsByType<PlayerObjectController>(FindObjectsSortMode.None).Select(x => x.PlayerName).Where(x => !string.IsNullOrWhiteSpace(x));
+    internal static IEnumerable<string> PlayerNames()
+    {
+        foreach (var player in Object.FindObjectsByType<PlayerObjectController>(FindObjectsSortMode.None))
+            yield return player.PlayerName;
+    }
 }
 
-[HarmonyPatch(typeof(PlayerObjectController), "UserCode_CmdSendMessage__String__NetworkConnectionToClient")]
+[HarmonyPatch(typeof(PlayerObjectController), "SendChatMsg", typeof(string))]
 internal static class CompanionGameChatPatch
 {
-    // Postfix: the host's own line is broadcast first, then the companion answers below it.
-    private static void Postfix(string message, NetworkConnectionToClient sender)
+    private static void Postfix(PlayerObjectController __instance, string __0)
     {
         var companion = BetterSupermarketPlugin.Instance?.Companion;
-        if (companion == null || !companion.GameChatEnabled || !BetterSupermarketPlugin.IsHost) return;
-        if (sender == null || sender != NetworkServer.localConnection) return;
-        if (!CompanionChatPolicy.TryParse(message, companion.ChatAliases, CompanionGameChat.PlayerNames(), out string prompt)) return;
-        companion.Send(prompt, true);
+        if (companion == null || !companion.GameChatEnabled || !BetterSupermarketPlugin.IsHost ||
+            !BetterSupermarketPlugin.EnablePlugin || __instance != LobbyController.Instance?.LocalplayerController) return;
+        if (CompanionChatPolicy.TryParse(__0, companion.ChatAliases, CompanionGameChat.PlayerNames(), out string prompt))
+            companion.SendToHarness(prompt);
     }
 }

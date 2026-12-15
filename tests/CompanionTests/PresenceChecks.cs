@@ -4,6 +4,30 @@ internal static class PresenceChecks
 {
     internal static void Run(Action<bool,string> check)
     {
+        check(CompanionVisitPolicy.IsEmployeeClick("Interact_behaviour","Behaviour","Send_Data") &&
+            !CompanionVisitPolicy.IsEmployeeClick("Chat","Behaviour","Send_Data") &&
+            !CompanionVisitPolicy.IsEmployeeClick("Interact_behaviour","Behaviour2","Send_Data") &&
+            !CompanionVisitPolicy.IsEmployeeClick("Interact_behaviour","Behaviour","FINISHED"),
+            "only native primary interaction qualifies for employee visits");
+        var visit = new CompanionVisitPolicy();
+        visit.Day(7);
+        check(visit.Choose("wave",false,true,0,out var first) && first,"wave is a new encounter");
+        check(!visit.Ready(2.49) && visit.Ready(2.5),"visit buttons unlock when the reaction finishes");
+        check(!visit.Choose("wave",false,true,1,out _) && visit.Choose("wave",false,true,3,out first) && !first,
+            "holding or repeating clicks cannot create extra memories");
+        check(visit.Choose("thanks",false,false,6,out first) && first && visit.Thanked,"busy staff can acknowledge thanks without dropping stock");
+        check(!visit.Choose("highfive",false,true,9,out _) && visit.Choose("promise",false,true,9,out _),"promise precedes a closing high five");
+        check(!visit.Remind(false) && visit.Remind(true) && !visit.Remind(true),"closing reminder fires once");
+        check(!visit.Choose("highfive",true,false,12,out _) && visit.Choose("highfive",true,true,12,out _),"hands must be free to high-five");
+        check(!visit.Choose("highfive",true,true,16,out _) && visit.Finished,"only one closing high five per day");
+        visit.Day(8);
+        check(visit.Yesterday && !visit.Promised && !visit.Finished,"yesterday's fulfilled promise becomes today's greeting");
+        visit.Merge(8,Newtonsoft.Json.Linq.JObject.Parse("{day:7,actions:['promise']}"));
+        check(!visit.Promised,"late response cannot restore an expired promise");
+        visit.Merge(8,Newtonsoft.Json.Linq.JObject.Parse("{day:8,actions:['promise']}"));
+        check(visit.Promised && visit.Remind(true),"same-day reload restores the appointment from Harness");
+        visit.Day(9);
+        check(!visit.Yesterday,"missed appointment is never called a kept promise");
         var gaze=new CompanionGazePolicy();double t=0;
         void Step(double seconds,bool available,bool working){for(double end=t+seconds;t<end-1e-9;t+=.05)gaze.Update(t,.05,available,working,0);}
         Step(.5,true,false);

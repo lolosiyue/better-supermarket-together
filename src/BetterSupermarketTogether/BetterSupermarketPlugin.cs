@@ -19,7 +19,7 @@ public class BetterSupermarketPlugin : BaseUnityPlugin
 
 	public const string PluginName = "Better Supermarket Together";
 
-	public const string PluginVersion = "1.4.9";
+	public const string PluginVersion = "1.7.1";
 
     internal DeepSeekCompanion Companion { get; private set; }
 
@@ -911,7 +911,7 @@ public class BetterSupermarketPlugin : BaseUnityPlugin
             if (string.IsNullOrWhiteSpace(npc.hiredEmployeesData[index])) continue;
             string name = names[count % names.Length].Trim();
             if (count >= names.Length) name += (count / names.Length + 1);
-            EmployeeNaming.Rename(npc,index,name,false);
+            if (index != 0 || Companion?.AutoFirst != true) EmployeeNaming.Rename(npc,index,name,false);
             count++;
         }
         Log.LogInfo($"Assigned employee list names by hiring index: {count}.");

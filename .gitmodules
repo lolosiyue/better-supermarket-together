@@ -1,0 +1,3 @@
+[submodule "harness-bridge"]
+	path = harness-bridge
+	url = https://github.com/lolosiyue/dsh-supermarket-bridge.git
