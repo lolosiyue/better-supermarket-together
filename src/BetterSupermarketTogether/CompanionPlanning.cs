@@ -5,6 +5,8 @@ using Newtonsoft.Json.Linq;
 
 namespace BetterSupermarketTogether;
 
+internal interface ICompanionOrder { ModText.Message Label { get; } }
+
 internal sealed class CompanionStep
 {
     internal string Kind, Role, Completion, Shelf;
@@ -12,12 +14,15 @@ internal sealed class CompanionStep
     internal int Seconds;
     internal int? RowPair; // Internal proactive target; never accepted from API JSON.
     internal bool OneDelivery;
+    internal ICompanionOrder Order; // Captured host-side only. Never deserialized from tool input.
     internal bool Company; // Local after-hours company; never accepted from API JSON.
     internal bool Continuous => Kind == "follow" ? Seconds == 0 : Kind == "work" && Completion == "continuous";
     internal ModText.Message Label
     {
         get
         {
+            if(Order!=null)return Order.Label;
+            if(Kind=="carry")return new ModText.Message("取一箱商品 #{0} 跟隨房主",Product.Value);
             if(Kind=="research")return new ModText.Message("研究新配方，素材 #{0}",Product.Value);
             if(Kind=="guide")return new ModText.Message("帶路至貨架 {0}",Shelf);
             if(Kind=="restock")return new ModText.Message("補貨：{0}{1}",Product.HasValue?new ModText.Message("商品 #{0}",Product.Value):new ModText.Message("所有商品"),
@@ -134,14 +139,19 @@ internal sealed class CompanionPlanRunner
     internal bool Owns => Active != null || _queue.Count != 0 || _replacement != null || _stopping;
     internal CompanionStep Requested => _replacement?.FirstOrDefault() ?? (_stopping ? null : Active ?? _queue.FirstOrDefault());
     internal bool ResearchPending => _replacement != null ? _replacement.Any(step => step.Kind == "research") : Active?.Kind == "research";
+    internal int Total {get;private set;}
+    internal int Finished {get;private set;}
+    internal string Progress(bool english)=>Total>1?ModText.FormatFor(english,"已完成 {0}/{1} 步",Finished,Total):"";
+    internal bool MoreSteps=>_queue.Count>0;
     internal bool HandingOff => _stopping || _advance || _replacement != null;
     internal CompanionPlanPhase Phase { get; private set; } = CompanionPlanPhase.Idle;
     internal int EventVersion { get; private set; }
     internal ModText.Message Status { get; private set; } = "待命";
-    internal string Summary(bool english) => Status.Render(english)+(Active!=null?"\n"+ModText.FormatFor(english,"目前：{0}",Active.Label):"")+
-        (_queue.Count!=0?"\n"+ModText.FormatFor(english,"接續：{0}",string.Join(" → ",_queue.Select(x=>x.Label.Render(english)))):"");
+    internal string Summary(bool english) => (Total>1?Progress(english)+" · ":"")+Status.Render(english)+(Active!=null?"\n"+ModText.FormatFor(english,"目前：{0}",Active.Label):"")+
+        (_queue.Count!=0?"\n"+ModText.FormatFor(english,"接續：{0}",string.Join(" → ",_queue.Take(3).Select(x=>x.Label.Render(english)))):"");
     internal void Replace(List<CompanionStep> steps,bool automatic)
     {
+        Total=steps.Count;Finished=0;
         _replacement=steps.ToList(); Automatic=automatic; _queue.Clear();
         _stopping=true; _advance=false; _rest=false; Phase=CompanionPlanPhase.Waiting;Status="等待手上工作安全交接";
     }
@@ -151,6 +161,7 @@ internal sealed class CompanionPlanRunner
     }
     internal void Reset(ICompanionWorkWorld world)
     {
+        Total=Finished=0;
         world.Release();Active=null;_replacement=null;_queue.Clear();_stopping=_advance=_rest=false;Phase=CompanionPlanPhase.Idle;Status="待命";EventVersion=0;
     }
     internal void Tick(double now,ICompanionWorkWorld world)
@@ -180,6 +191,7 @@ internal sealed class CompanionPlanRunner
         catch (Exception) { progress=CompanionProgress.Failed;detail="無法讀取原生任務進度。"; }
         if (progress == CompanionProgress.Running) { Phase=CompanionPlanPhase.Running;Status=detail ?? new ModText.Message("執行中");return; }
         _advance=true;
+        if(progress==CompanionProgress.Complete)Finished++;
         Phase=progress==CompanionProgress.Complete?CompanionPlanPhase.Completed:CompanionPlanPhase.Failed;
         Status=new ModText.Message(progress==CompanionProgress.Complete?"已完成：{0}":"未能完成：{0}",detail??Active.Label);EventVersion++;
         if (progress == CompanionProgress.Failed) { _queue.Clear(); _rest=true; }
@@ -195,10 +207,11 @@ internal static class CompanionToolPolicy
     internal static bool ChangesWork(string name, JObject args)
     {
         string action = (string)args["action"];
+        if(name=="assistant_task" && (action=="report" || action=="staff_advice" || action=="shortages" || action=="mark_source"))return false;
         return Movement(name) && !((name=="assistant_task" || name=="research") && action=="inspect")
             && !(name=="priority_layouts" && action=="list") && !(name=="store_control" && action=="status");
     }
-    internal static bool Allowed(string name,bool automatic) => !automatic || name=="assign_work" || name=="set_plan" || name=="inspect_shop" || name=="inspect_staff";
+    internal static bool Allowed(string name,bool automatic) => !automatic || name=="assign_work" || name=="set_plan" || name=="inspect_shop" || name=="inspect_staff" || name=="inspect_zones" || name=="inspect_planner";
     internal static bool CanHandoff(int role,int state,int equipped,bool waiting,int waitTarget)
     {
         if (equipped != 0) return false;
@@ -244,7 +257,7 @@ internal sealed class CompanionToolBudget
     }
     // Harness callers make one independent request per tool call; do not cap total inspections,
     // only keep the rule that at most one plan/mode/staff/store change happens in the 20s window.
-    internal bool AcceptHarness(JArray calls)
+    internal bool AcceptHarness(JArray calls,bool carrying=false)
     {
         if(calls==null || calls.Count<1)return false;
         int controls=0;
@@ -252,7 +265,10 @@ internal sealed class CompanionToolBudget
         {
             if(token is not JObject call || !CompanionProtocol.ValidateCall(call,out string name,out JObject args) ||
                 !CompanionToolPolicy.Allowed(name,false))return false;
-            if(CompanionToolPolicy.ChangesWork(name,args))controls++;
+            // Choosing the destination continues the held box; it cannot replace a plan.
+            bool destination=carrying && calls.Count==1 && name=="assistant_task" &&
+                ((string)args["action"]=="place_box" || (string)args["action"]=="give_box" || (string)args["action"]=="drop_box");
+            if(!destination && CompanionToolPolicy.ChangesWork(name,args))controls++;
         }
         if(Controls+controls>1)return false;
         Controls+=controls;return true;

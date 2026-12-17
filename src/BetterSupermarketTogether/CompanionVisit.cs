@@ -54,14 +54,28 @@ internal sealed partial class DeepSeekCompanion
         BetterSupermarketPlugin.PendingNotification = "`" + CompanionChatPolicy.Plain(SpeakerName) + "  ·  " + _status;
     }
 
+    internal bool CanShowPose(int kind)
+    {
+        return _avatar.Ready && !_riceBreak.Active && NPC_Manager.Instance!=null &&
+            !NPC_Manager.Instance.employeesOnRiot &&
+            (kind==CompanionMotionMath.EarFlick || CompanionLife.CanPose(_bound,true));
+    }
+
+    internal bool ShowPose(NPC_Info employee,int kind)
+    {
+        if(!CanVisit(employee) || !CanShowPose(kind))return false;
+        _avatar.React(kind,EyePosition());
+        return true;
+    }
+
     internal void LookAtVisitor()
     {
         _visits.Day(GameData.Instance.gameDay);
         if (!VisitReady) return;
-        _greetUntil = 0;
+        _welcome.Clear();
         _stare.Reset();
         _avatar.Face.Express(Time.time, "happy", .55f, 2);
-        if (HandsFree) _avatar.React(_visits.Yesterday && !_visits.Waved && !_visits.Promised && !_visits.Finished ? 5 : 7, EyePosition());
+        if (HandsFree && CompanionLife.CanPose(_bound)) _avatar.React(_visits.Yesterday && !_visits.Waved && !_visits.Promised && !_visits.Finished ? 5 : 7, EyePosition());
     }
 
     private Vector3 EyePosition() => Camera.main != null ? Camera.main.transform.position :
@@ -75,7 +89,8 @@ internal sealed partial class DeepSeekCompanion
             if (AfterClosing && _visits.Promised)
                 return ModText.Get(HandsFree ? "她還記得白天的約定，正等你舉手。" : "她還記得約定，等她空出手再擊掌吧。");
             if (_visits.Promised) return ModText.Get("你們約好了，打烊後再來找她擊掌。");
-            if (HandsFree && _visits.Yesterday && !_visits.Waved) return ModText.Get("她朝你晃了晃手，還記得昨天收工時的擊掌。");
+            if (_visits.Yesterday && !_visits.Waved)
+                return ModText.Get(_avatar.Waving ? "她朝你晃了晃手，還記得昨天收工時的擊掌。" : "她還記得昨天收工時的擊掌。");
             if (!HandsFree) return ModText.Get("她手上正忙，還是朝你笑了一下。");
             if (_visits.Thanked) return ModText.Get("剛才那句「辛苦了」，她還記著。");
             if (AfterClosing) return ModText.Get("今天也一起守到打烊了。");
@@ -86,7 +101,7 @@ internal sealed partial class DeepSeekCompanion
     internal string VisitChoice => ModText.Get(AfterClosing
         ? _visits.Finished ? "今天已擊掌" : HandsFree ? "收工擊掌" : "等她空出手"
         : _visits.Promised ? "已約好收工擊掌" : "約好收工擊掌");
-    internal bool VisitChoiceEnabled => AfterClosing ? HandsFree && !_visits.Finished : !_visits.Promised;
+    internal bool VisitChoiceEnabled => AfterClosing ? HandsFree && !CompanionLife.Moving(_bound) && !_visits.Finished : !_visits.Promised;
 
     private void TickVisits()
     {
@@ -100,16 +115,17 @@ internal sealed partial class DeepSeekCompanion
         if (!CanVisit(_bound)) return;
         int day = GameData.Instance.gameDay;
         _visits.Day(day);
-        if (!_visits.Choose(action, AfterClosing, HandsFree, Time.unscaledTime, out bool first)) return;
+        if (!_visits.Choose(action, AfterClosing, HandsFree && !CompanionLife.Moving(_bound), Time.unscaledTime, out bool first)) return;
         bool highFive = action == "highfive";
         bool thanks = action == "thanks";
-        int pose = highFive ? 9 : thanks ? 3 : action == "promise" ? 6 : 5;
-        if (HandsFree) _avatar.React(pose, EyePosition());
+        int pose = highFive ? 9 : thanks ? CompanionMotionMath.Praise : action == "promise" ? 6 : 5;
+        bool posed=HandsFree && !CompanionLife.Moving(_bound) && _avatar.React(pose, EyePosition());
         _avatar.Face.Express(Time.time, thanks ? "relaxed" : "happy", highFive ? 1 : .82f, 3.5f);
 
         string feedback = highFive ? (_visits.Promised ? "啪！你們兌現了今天的收工約定。" : "啪！今天也一起收工了。")
             : action == "promise" ? "約好了，打烊後回來找她擊掌。"
-            : !HandsFree ? "她手上正忙，還是朝你笑了一下。"
+            : action=="wave" && !posed ? "她正忙，朝你笑了一下。"
+            : !posed ? "她手上正忙，還是朝你笑了一下。"
             : thanks ? "聽到你的「辛苦了」，她笑著點了點頭。"
             : first ? "她也朝你揮了揮手。" : "她認出你來，又笑了一下。";
         BetterSupermarketPlugin.PendingNotification = "\u0060" + ModText.Get(feedback);

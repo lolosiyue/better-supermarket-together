@@ -124,6 +124,21 @@ internal static class HarnessChecks
                 check(second != null && (bool?)second["ok"] == true && client.Bound, "chat can be delivered before the next bound-state refresh");
                 check(SpinWait.SpinUntil(() => client.Pending > 0, 5000) && client.TryDequeue(out var first)
                     && (string)first["text"] == "[happy] 收到：雞蛋", "reopening the same bridge does not replay old replies or commands");
+                client.Stop();
+
+                // A new game process has no previous cursor. Leave the Node process running
+                // with previous replies, mood changes and tools still in its queue.
+                using var fresh = new CompanionHarnessClient();
+                check(fresh.Configure(url, token), "fresh game connects to the existing bridge");
+                fresh.EnsurePolling();
+                var sent = fresh.Post("chat", new JObject { ["text"] = "麵包" }).GetAwaiter().GetResult();
+                check((bool?)sent?["ok"] == true, "first chat during startup is delivered");
+                check(SpinWait.SpinUntil(() => fresh.Pending >= 3, 5000), "first live reply, mood and tool arrive");
+                var current = new List<JObject>();
+                while (fresh.TryDequeue(out var next)) current.Add(next);
+                check(current.Count == 3 && (string?)current[0]["text"] == "[happy] 收到：麵包"
+                    && (string?)current[1]["type"] == "mood" && (string?)current[2]["args"]?["query"] == "麵包",
+                    "a fresh game skips all previous replies and jobs without losing the first new turn");
             }
             finally
             {

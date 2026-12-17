@@ -17,12 +17,17 @@ namespace BetterSupermarketTogether;
 internal sealed class CompanionHarnessClient : IDisposable
 {
     private readonly HttpClient _http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false }) { Timeout = Timeout.InfiniteTimeSpan };
-    private readonly ConcurrentQueue<JObject> _inbox = new ConcurrentQueue<JObject>();
-    private CancellationTokenSource _poll;
+    // An old poll may finish after a save change. Give each subscription its
+    // own inbox and cursor so that it cannot publish into the next game.
+    private sealed class Subscription
+    {
+        internal readonly CancellationTokenSource Stop = new CancellationTokenSource();
+        internal readonly ConcurrentQueue<JObject> Inbox = new ConcurrentQueue<JObject>();
+        internal volatile Task<JObject> Start;
+    }
+    private Subscription _poll;
     private Uri _base;
     private string _token;
-    private Uri _cursorEndpoint;
-    private long _after;
     private long _lastOkTicks;
     internal const int PollTimeoutSeconds = 35, PostTimeoutSeconds = 15;
     internal static readonly TimeSpan OnlineWindow = TimeSpan.FromSeconds(45);
@@ -30,8 +35,8 @@ internal sealed class CompanionHarnessClient : IDisposable
     internal volatile string LastError;
 
     internal bool Online => DateTime.UtcNow.Ticks - Interlocked.Read(ref _lastOkTicks) < OnlineWindow.Ticks;
-    internal bool Polling => _poll != null && !_poll.IsCancellationRequested;
-    internal int Pending => _inbox.Count;
+    internal bool Polling => _poll != null;
+    internal int Pending => _poll?.Inbox.Count ?? 0;
 
     // Only plain-http loopback addresses are accepted; the bridge never leaves this machine.
     internal static bool TryEndpoint(string url, out Uri endpoint)
@@ -63,8 +68,6 @@ internal sealed class CompanionHarnessClient : IDisposable
         if (!TryEndpoint(url, out var endpoint) || string.IsNullOrEmpty(token)) { Stop(); LastError = "config"; return false; }
         if (_base == endpoint && _token == token) return true;
         Stop();
-        // The bridge retains events across shop reloads. Keep the cursor on reconnect.
-        if (_cursorEndpoint != endpoint) { _cursorEndpoint = endpoint; _after = 0; }
         _base = endpoint;
         _token = token;
         return true;
@@ -73,34 +76,82 @@ internal sealed class CompanionHarnessClient : IDisposable
     internal void EnsurePolling()
     {
         if (_base == null || Polling) return;
-        _poll = new CancellationTokenSource();
-        var token = _poll.Token;
-        Task.Run(() => PollLoop(token));
+        var session = new Subscription();
+        _poll = session;
+        session.Start = Subscribe(session.Stop.Token);
+        Task.Run(() => PollLoop(session));
     }
 
-    private async Task PollLoop(CancellationToken stop)
+    private async Task<JObject> Subscribe(CancellationToken stop)
     {
+        // Bridge 0.3.2 returns immediately, without history. Older versions
+        // ignore live=1, so read only their watermark and discard the backlog.
+        var start = await Request(HttpMethod.Get, "poll?live=1&after=0", null, PollTimeoutSeconds, stop).ConfigureAwait(false);
+        if (start?["next"]?.Type != JTokenType.Integer || (long)start["next"] < 0) return null;
+        start.Remove("events");
+        return start;
+    }
+
+    private async Task PollLoop(Subscription session)
+    {
+        var stop = session.Stop.Token;
+        long after = -1;
+        string stream = null;
         while (!stop.IsCancellationRequested)
         {
             try
             {
-                var response = await Request(HttpMethod.Get, "poll?after=" + _after, null, PollTimeoutSeconds, stop).ConfigureAwait(false);
+                if (after < 0)
+                {
+                    var start = await session.Start.ConfigureAwait(false);
+                    if (start == null)
+                    {
+                        await Task.Delay(3000, stop).ConfigureAwait(false);
+                        session.Start = Subscribe(stop);
+                        continue;
+                    }
+                    after = (long)start["next"];
+                    stream = (string)start["stream"];
+                }
+                string route = "poll?after=" + after + (stream == null ? "" : "&stream=" + Uri.EscapeDataString(stream));
+                var response = await Request(HttpMethod.Get, route, null, PollTimeoutSeconds, stop).ConfigureAwait(false);
                 if (stop.IsCancellationRequested) return;
                 if (response == null) { await Task.Delay(3000, stop).ConfigureAwait(false); continue; }
                 foreach (var item in response["events"] as JArray ?? new JArray())
-                    if (item is JObject value && _inbox.Count < 256) _inbox.Enqueue(value);
-                long next = (long?)response["next"] ?? _after;
-                _after = next < 0 ? 0 : next;
+                    if (item is JObject value && session.Inbox.Count < 256) session.Inbox.Enqueue(value);
+                stream = (string)response["stream"];
+                after = Math.Max(0, (long?)response["next"] ?? after);
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }
-            catch (Exception error) { LastError = error.GetType().Name; try { await Task.Delay(3000, stop).ConfigureAwait(false); } catch (OperationCanceledException) { return; } }
+            catch (Exception error)
+            {
+                LastError = error.GetType().Name;
+                try { await Task.Delay(3000, stop).ConfigureAwait(false); } catch (OperationCanceledException) { return; }
+                if (after < 0) session.Start = Subscribe(stop);
+            }
         }
     }
 
-    internal bool TryDequeue(out JObject value) => _inbox.TryDequeue(out value);
+    internal bool TryDequeue(out JObject value)
+    {
+        value = null;
+        return _poll != null && _poll.Inbox.TryDequeue(out value);
+    }
 
-    internal Task<JObject> Post(string route, JObject body) =>
-        _base == null ? Task.FromResult<JObject>(null) : Request(HttpMethod.Post, route, body, PostTimeoutSeconds, CancellationToken.None);
+    internal async Task<JObject> Post(string route, JObject body)
+    {
+        if (_base == null) return null;
+        var session = _poll;
+        var stop = session?.Stop.Token ?? CancellationToken.None;
+        try
+        {
+            // A fast reply to the first T message must fall AFTER the snapshot.
+            if (session != null && await session.Start.ConfigureAwait(false) == null) return null;
+            if (stop.IsCancellationRequested) return null;
+            return await Request(HttpMethod.Post, route, body, PostTimeoutSeconds, stop).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { return null; }
+    }
 
     private async Task<JObject> Request(HttpMethod method, string route, JObject body, int seconds, CancellationToken stop)
     {
@@ -135,13 +186,12 @@ internal sealed class CompanionHarnessClient : IDisposable
 
     internal void Stop()
     {
-        try { _poll?.Cancel(); } catch (ObjectDisposedException) { }
+        _poll?.Stop.Cancel();
         _poll = null;
         _base = null;
         _token = null;
         Bound = false;
         Interlocked.Exchange(ref _lastOkTicks, 0);
-        while (_inbox.TryDequeue(out _)) { }
     }
 
     public void Dispose() { Stop(); _http.Dispose(); }

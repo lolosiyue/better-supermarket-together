@@ -23,8 +23,10 @@ internal static class BehaviorPreferenceChecks
         check(CompanionBehaviorPreferences.Store(full,"行為偏好｜偷吃白飯：開",out _) && full.Count==24,"full memory permits replacing existing preference");
         check(!CompanionBehaviorPreferences.Store(full,"行為偏好｜主動幫忙：關",out _) && full.Count==24,"full memory rejects new preference atomically");
         check(!CompanionBehaviorPreferences.Parse("行為偏好｜小動作頻率：無限",out _,out _) && !CompanionBehaviorPreferences.Parse("行為偏好｜購買商品：開",out _,out _),"unsupported values and capabilities never become controls");
-        var gate=new CompanionLifePolicy();gate.Observe(0,true);gate.GestureAttempt(60,0,3);
-        check(!gate.GestureDue(239) && gate.GestureDue(240),"fewer gestures use at least three minute opportunity interval");
+        var gate=new CompanionLifePolicy();gate.ObservePose(0,true);gate.Started(60,0,0,3);
+        var sparse=new CompanionBehaviorPreferences{Frequency="較少"};
+        check(CompanionLifePolicy.Light(gate.NextPose(239,sparse,false)) && gate.NextPose(240,sparse,false)==2,
+            "fewer full gestures use at least three minute opportunity interval");
         var path=Path.Combine(Path.GetTempPath(),"bst-behavior-"+Guid.NewGuid()+"/memory.json");
         try
         {

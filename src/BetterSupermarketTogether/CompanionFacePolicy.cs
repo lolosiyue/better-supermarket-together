@@ -43,7 +43,7 @@ internal sealed class CompanionFacePolicy
         _base = _event = _viseme = -1; _eventUntil = _talkUntil = double.NegativeInfinity; _nextBlink = _blinkStart = -1;
     }
 
-    internal IReadOnlyDictionary<string, double> Update(double now, double dt)
+    internal IReadOnlyDictionary<string, double> Update(double now, double dt, CompanionMotionMath.Pose pose=default)
     {
         dt = Math.Max(0, Math.Min(.25, dt));
         bool talking = Talking(now);
@@ -78,6 +78,26 @@ internal sealed class CompanionFacePolicy
         {
             _mouth[i] = Toward(_mouth[i], i == _viseme ? _visemeTarget : 0, MouthRate * dt);
             _output[Visemes[i]] = _mouth[i] * (1 - .5 * expressive);
+        }
+        _output["earL"]=pose.EarL; _output["earR"]=pose.EarR;
+        if (pose.Weight>0)
+        {
+            // Keep eyelids and mouth independent of the full-face VRM presets.
+            double closure=Math.Max(_output["blink"],pose.CloseEyes);
+            double mouth=pose.Eating ? pose.Weight : pose.Mouth;
+            double mix=pose.Eating ? 1-pose.Weight : 1-Math.Max(pose.Smile,Math.Max(pose.Relax,pose.Surprise));
+            foreach(var e in Emotions)_output[e]*=mix;
+            double gain=talking && !pose.Eating ? TalkingEmotionCap : 1;
+            _output["happy"]+=pose.Smile*gain;
+            _output["relaxed"]+=pose.Relax*gain;
+            _output["surprised"]+=pose.Surprise*gain;
+            double total=0;
+            foreach(var e in Emotions)total+=_output[e];
+            foreach(var e in Emotions)_output[e]*=(1-.8*closure)*(1-.7*pose.Mouth)/Math.Max(1,total);
+            _output["blink"]=closure;
+            foreach(var v in Visemes)_output[v]*=1-mouth;
+            _output["aa"]+=pose.Mouth;
+            _output["ou"]+=pose.Chew;
         }
         return _output;
     }

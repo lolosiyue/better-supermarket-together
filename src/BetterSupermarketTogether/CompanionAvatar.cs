@@ -23,20 +23,51 @@ internal sealed class CompanionAvatar : MonoBehaviour
     private CompanionSecondaryMotion _secondary;
     private CompanionRicePose _ricePose;
     private CompanionIdlePose _idlePose;
-    private readonly CompanionGazePolicy _gaze=new CompanionGazePolicy();
+    private CompanionGazePolicy _gaze=new CompanionGazePolicy();
     private float _gazeYaw,_gazePitch;
+    private float _loadWeight,_stillWeight,_poseTime,_fill;
+    internal bool WaitingForOrder;
     // Set by the companion every tick: player close, visible and in front; whether she is working.
     internal bool GazeAvailable,GazeWorking;
     // Face state lives here even before the model loads, so reactions set early still play.
     internal readonly CompanionFacePolicy Face=new CompanionFacePolicy(new System.Random());
     private CompanionFaceRig _faceRig;
     internal bool CanIdlePose => Ready && _ricePose==null && _idlePose==null;
-    internal void BeginIdlePose(int kind,Vector3? lookTarget=null) { if(CanIdlePose)_idlePose=new CompanionIdlePose(kind,Time.time,lookTarget); }
-    internal bool ReactingToVisit => _idlePose?.IsVisit == true;
-    internal void React(int kind, Vector3 eye)
+    private readonly CompanionWavePolicy _wave=new CompanionWavePolicy();
+    private Vector3 _lastEmployeePosition;
+    internal Func<bool> WaveTaskFree;
+    private bool WaveIdle => !GazeWorking && WaveTaskFree?.Invoke()==true && CompanionLife.NativeIdle(_employee);
+    internal bool Waving => _idlePose?.IsWave==true && _wave.Settled;
+    private int _reportedPoses;
+    internal bool BeginIdlePose(int kind,Vector3? lookTarget=null)
     {
-        if (Ready && _ricePose == null) _idlePose = new CompanionIdlePose(kind, Time.time, eye, visit: true);
+        if(!CanIdlePose)return false;
+        return StartPose(kind,lookTarget,false);
     }
+    private bool StartPose(int kind,Vector3? target,bool visit)
+    {
+        if((kind==CompanionMotionMath.Clean || kind==CompanionMotionMath.Fix ||
+            kind==CompanionMotionMath.Wipe || kind==CompanionMotionMath.RubShoulder ||
+            kind==CompanionMotionMath.Praise || kind==CompanionMotionMath.Listen) &&
+            !CompanionLife.CanPose(_employee,visit))return false;
+        if(kind==5)
+        {
+            if(!_wave.Settled || !WaveIdle || !CompanionLife.Idle(_employee))return false;
+            // Visiting the social menu can already have started a welcome wave.
+            if(Waving)return true;
+            if(_idlePose!=null && !_idlePose.Light)return false;
+        }
+        _idlePose=new CompanionIdlePose(kind,Time.time,target,visit);
+        // One diagnostic per gesture type per binding. Never log player input.
+        if((_reportedPoses & (1<<kind))==0)
+        {
+            _reportedPoses|=1<<kind;
+            BetterSupermarketPlugin.Log.LogInfo($"Companion gesture started kind={kind} visit={visit} role={_employee.taskPriority} state={_employee.state} item={_employee.equippedItem}");
+        }
+        return true;
+    }
+    internal bool ReactingToVisit => _idlePose?.IsVisit == true;
+    internal bool React(int kind, Vector3 eye) => Ready && _ricePose==null && StartPose(kind,eye,true);
     internal void StopIdlePose() => _idlePose?.Stop(Time.time);
     private Dictionary<string,Transform> _human;
     private float _riceStarted;
@@ -203,6 +234,7 @@ internal sealed class CompanionAvatar : MonoBehaviour
                         mesh.AddBlendShapeFrame(name, 100f, deltas, null, null);
                         if (t % 8 == 7) yield return null;
                     }
+                if((int)primitive["material"]==5 && mesh.vertexCount==9082)CompanionFaceRig.AddEars(mesh);
                 mesh.RecalculateBounds();
                 var obj = new GameObject("Mesh"); obj.transform.SetParent(transforms[n],false);
                 var renderer = obj.AddComponent<SkinnedMeshRenderer>();
@@ -224,7 +256,7 @@ internal sealed class CompanionAvatar : MonoBehaviour
         _human=human;
         _faceRig = new CompanionFaceRig(d.Json["extensions"]["VRMC_vrm"]["expressions"], byNode);
         if (_faceRig.Presets == 0) _faceRig = null;
-        _secondary = new CompanionSecondaryMotion(d.Json["extensions"]?["VRMC_springBone"],transforms,_visual.transform);
+        _secondary = new CompanionSecondaryMotion(d.Json["extensions"]?["VRMC_springBone"],transforms,_visual.transform,human["hips"]);
         if (!_bridge.Apply()) throw new InvalidOperationException("Native rig changed while loading");
         _visual.SetActive(true);
         foreach (var renderer in _source.GetComponentsInChildren<SkinnedMeshRenderer>(true))
@@ -236,17 +268,61 @@ internal sealed class CompanionAvatar : MonoBehaviour
         if (_bridge == null || _visual == null || !_visual.activeSelf) return;
         if (!_bridge.Apply(_employee!=null && _employee.equippedItem>=1 && _employee.equippedItem<=5))
         { Release(); _retry.Reset(); Status="員工模型已變更，正在重新載入外觀。"; return; }
+        // Use the same bounded base during work and idle. A state change can no
+        // longer switch between an unfiltered native key and a forward-looking head.
+        _bridge.AlignRestingHead();
+        if(_employee!=null)
+        {
+            var position=_employee.transform.position;
+            _wave.Observe(Time.deltaTime,WaveIdle,Vector3.Distance(position,_lastEmployeePosition));
+            _lastEmployeePosition=position;
+        }
+        else _wave.Reset();
         if(_idlePose!=null)
         {
-            if(_idlePose.IsSocial ? _employee==null || _employee.equippedItem!=0 || _employee.employeeDismissed : !CompanionLife.Idle(_employee))_idlePose.Stop(Time.time);
-            if(!_idlePose.Apply(Time.time,_bridge,_human,_employee.transform))_idlePose=null;
+            bool held=_employee!=null && _employee.equippedItem!=0;
+            if (_employee==null || _employee.employeeDismissed || (held && !_idlePose.Light))
+                _idlePose=null;
+            else
+            {
+                if (_idlePose.IsWave)
+                {
+                    if(!_wave.Settled)_idlePose.Stop(Time.time);
+                }
+                else if (_idlePose.IsHighFive && CompanionLife.Moving(_employee)) _idlePose.Stop(Time.time);
+                else if (!_idlePose.Light && !_idlePose.IsHighFive &&
+                    !CompanionLife.CanPose(_employee,_idlePose.IsVisit)) _idlePose.Stop(Time.time);
+                if (!_idlePose.Apply(Time.time,_bridge,_human,_employee.transform,held)) _idlePose=null;
+            }
         }
+        if(_employee!=null && _idlePose==null && _ricePose==null)
+        {
+            bool box=_employee.equippedItem==1 && _employee.boxNumberOfProducts>0;
+            if(box)_fill=Mathf.Clamp01((float)_employee.boxNumberOfProducts/Mathf.Max(1,CompanionWorkWorld.BoxSize(_employee.boxProductID)));
+            bool stopped=(box || WaitingForOrder && _employee.equippedItem==0) && !CompanionLife.Moving(_employee);
+            _loadWeight=Mathf.MoveTowards(_loadWeight,box?1:0,Time.deltaTime*5);
+            _stillWeight=Mathf.MoveTowards(_stillWeight,stopped?1:0,Time.deltaTime*(stopped?1.2f:5));
+            if(_loadWeight>0 || _stillWeight>0)
+            {
+                _poseTime+=Time.deltaTime;
+                _bridge.Carry(CompanionMotionMath.CarryPose(_poseTime,_fill,_loadWeight,_stillWeight),_human,_employee.transform,box?_loadWeight:0);
+                if(box && _stillWeight>0 && _human.TryGetValue("head",out var gaze))
+                {
+                    float cycle=_poseTime%11;
+                    float glance=Mathf.SmoothStep(0,1,Mathf.InverseLerp(2,2.6f,cycle))*
+                        (1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(3.1f,3.9f,cycle)));
+                    gaze.rotation=Quaternion.AngleAxis(11*glance*_stillWeight,_employee.transform.right)*gaze.rotation;
+                }
+            }
+        }
+        else _loadWeight=_stillWeight=0;
         _ricePose?.Apply(Time.time-_riceStarted);
         ApplyGaze();
-        var face=Face.Update(Time.time,Time.deltaTime);
-        // Eating keeps a neutral face so the mouth pose and bowl stay readable.
-        if(_faceRig!=null)_faceRig.Apply(_ricePose==null?face:Neutral);
-        _secondary?.Apply(Time.deltaTime);
+        _bridge.SmoothHead(Time.deltaTime);
+        var motion=_bridge.Motion;
+        var face=Face.Update(Time.time,Time.deltaTime,motion);
+        _faceRig?.Apply(face);
+        _secondary?.Apply(Time.deltaTime,motion);
     }
 
     // Additive head/neck look-at over the native pose; poses and eating take precedence.
@@ -254,12 +330,17 @@ internal sealed class CompanionAvatar : MonoBehaviour
     {
         var camera=Camera.main;
         bool free=_idlePose==null && _ricePose==null && camera!=null && _employee!=null;
-        float weight=(float)_gaze.Update(Time.time,Time.deltaTime,GazeAvailable && free,GazeWorking,UnityEngine.Random.value);
-        if(weight<=.001f || !free || !_human.TryGetValue("head",out var head))return;
+        bool visible=_gaze.Visible(Time.time,GazeAvailable,free);
+        float weight=(float)_gaze.Update(Time.time,Time.deltaTime,visible,GazeWorking,UnityEngine.Random.value);
+        if (weight<=.001f || !free || !_human.TryGetValue("head",out var head))
+        {
+            _gazeYaw=_gazePitch=0;
+            return;
+        }
         var root=_employee.transform;Vector3 up=root.up;
         Vector3 delta=camera.transform.position-head.position,flat=Vector3.ProjectOnPlane(delta,up);
-        float yaw=Mathf.Clamp(Vector3.SignedAngle(root.forward,flat,up),-60,60);
-        float pitch=Mathf.Clamp(-Mathf.Atan2(Vector3.Dot(delta,up),flat.magnitude)*Mathf.Rad2Deg,-25,20);
+        float yaw=visible ? CompanionRigPolicy.PassiveYaw(Vector3.SignedAngle(root.forward,flat,up)) : 0;
+        float pitch=visible ? Mathf.Clamp(-Mathf.Atan2(Vector3.Dot(delta,up),flat.magnitude)*Mathf.Rad2Deg,-15,12) : 0;
         float follow=1-Mathf.Exp(-8*Time.deltaTime);
         _gazeYaw=Mathf.Lerp(_gazeYaw,yaw,follow);_gazePitch=Mathf.Lerp(_gazePitch,pitch,follow);
         Quaternion Turn(float y,float p){var turn=Quaternion.AngleAxis(y,up);return Quaternion.AngleAxis(p,turn*root.right)*turn;}
@@ -279,12 +360,16 @@ internal sealed class CompanionAvatar : MonoBehaviour
         catch(Exception error) { EndRicePose();BetterSupermarketPlugin.Log.LogWarning("Rice pose unavailable: "+error.GetType().Name);return false; }
     }
     internal void EndRicePose() { _ricePose?.Dispose();_ricePose=null; }
-    private static readonly Dictionary<string,double> Neutral=new Dictionary<string,double>();
 
     private static Vector3 Vector(JToken t,Vector3 fallback,bool reverse) => t is JArray ? new Vector3((float)t[0],(float)t[1],(reverse?-1:1)*(float)t[2]) : fallback;
     internal void Clear() { if (_load != null) StopCoroutine(_load); _load=null; _employee=null; _modelPath=_lastDiagnostic=null; Release(); _retry.Reset(); Status="使用原有員工外觀。"; }
     private void Release()
     {
+        _wave.Reset();
+        _reportedPoses=0;
+        _gaze = new CompanionGazePolicy();
+        _gazeYaw=_gazePitch=0;
+        GazeAvailable=GazeWorking=false;
         EndRicePose();_idlePose=null;_human=null; Portrait=null;_faceRig=null;
         _bridge?.Restore(); _bridge=null; _secondary=null;
         foreach (var renderer in _hidden) if (renderer != null) renderer.enabled=true;

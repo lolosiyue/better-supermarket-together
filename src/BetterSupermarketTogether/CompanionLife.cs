@@ -15,23 +15,28 @@ internal sealed class CompanionLife
     private readonly System.Random _random=new System.Random();
     internal void Reset() { _employee=null;_settings=null;_social=new CompanionSocialPolicy();_gate.Reset(); }
     internal void Defer() => _gate.Defer(Time.time);
-    internal CompanionStep Tick(NPC_Info employee, bool eligible, CompanionBehaviorPreferences preferences, CompanionWorkWorld world, CompanionAvatar avatar, bool tired=false, bool storeClosed=false, bool companyAnyway=false)
+    internal CompanionStep Tick(NPC_Info employee, bool eligible, bool animate, CompanionBehaviorPreferences preferences, CompanionWorkWorld world, CompanionAvatar avatar, bool tired=false, bool storeClosed=false, bool companyAnyway=false)
     {
         if(employee!=_employee){_employee=employee;_settings=null;_social=new CompanionSocialPolicy();_gate.Reset();avatar.StopIdlePose();}
         bool idle=eligible && Idle(employee);
         _gate.Observe(Time.time,idle);
         if(_settings!=preferences.Signature)
         {
-            if(_settings!=null || preferences.IntervalScale>1){avatar.StopIdlePose();_gate.GestureAttempt(Time.time,_random.NextDouble(),preferences.IntervalScale);}
+            if(_settings!=null)avatar.StopIdlePose();
             _settings=preferences.Signature;
         }
-        bool help=preferences.Help;var kinds=preferences.Gestures;bool gestures=kinds.Length>0;
+        bool help=preferences.Help;
+        bool visual=animate && avatar.Ready && employee!=null && employee.isEmployee &&
+            !employee.employeeDismissed && NPC_Manager.Instance!=null && !NPC_Manager.Instance.employeesOnRiot && preferences.Frequency!="關";
+        _gate.ObservePose(Time.time,visual && CanPose(employee));
+        if(!visual)avatar.StopIdlePose();
         bool working=employee!=null && (employee.equippedItem!=0 || employee.state>1 && employee.state!=10);
         _social.Observe(Time.time,idle,working,Experience(employee));
         var player=FirstPersonController.Instance;
         bool near=employee!=null && player!=null && (player.transform.position-employee.transform.position).sqrMagnitude<12.25f;
-        bool nodAllowed=eligible && employee!=null && employee.equippedItem==0 && employee.taskPriority!=4 && !employee.employeeDismissed &&
+        bool nodAllowed=visual && employee!=null && employee.equippedItem==0 && employee.taskPriority!=4 && !employee.employeeDismissed &&
             preferences.Nod && preferences.Frequency!="關" && avatar.CanIdlePose;
+        nodAllowed=nodAllowed && !Moving(employee) && CanPose(employee);
         if(nodAllowed && near)
         {
             Vector3 from=employee.transform.position+Vector3.up*1.4f,to=player.transform.position+Vector3.up*1.4f;
@@ -39,14 +44,16 @@ internal sealed class CompanionLife
                 (!Physics.Linecast(from,to,out var hit,~0,QueryTriggerInteraction.Ignore) || hit.transform.IsChildOf(player.transform));
         }
         bool nod=_social.Encounter(Time.time,near,nodAllowed);
-        if(!idle)
-        {
-            if(!eligible)avatar.StopIdlePose();
-            if(nod)avatar.BeginIdlePose(3,player.transform.position+Vector3.up*1.4f);
-            return null;
-        }
         if(nod)avatar.BeginIdlePose(3,player.transform.position+Vector3.up*1.4f);
-        if(_social.Relax(Time.time,preferences.Relax && preferences.Frequency!="關" && avatar.CanIdlePose))avatar.BeginIdlePose(4);
+        if(idle && _social.Relax(Time.time,visual && preferences.Relax && avatar.CanIdlePose))avatar.BeginIdlePose(4);
+        if(visual && avatar.CanIdlePose)
+        {
+            int kind=_gate.NextPose(Time.time,preferences,tired);
+            if(kind>=0 && kind!=CompanionMotionMath.EarFlick && !CanPose(employee))kind=CompanionMotionMath.EarFlick;
+            if(kind>=0 && avatar.BeginIdlePose(kind))
+                _gate.Started(Time.time,kind,_random.NextDouble(),preferences.IntervalScale);
+        }
+        if(!idle)return null;
         // After hours or while resting, wander over and keep the player company for a minute at a time.
         if(preferences.Company && (storeClosed || employee.taskPriority==0 || companyAnyway) && player!=null && _gate.CompanyDue(Time.time))
         {
@@ -63,27 +70,34 @@ internal sealed class CompanionLife
             var step=world.FindHelpingTask();
             if(step!=null){avatar.StopIdlePose();return step;}
         }
-        bool yawn=tired && preferences.YawnOn;
-        if((gestures || yawn) && avatar.Ready && _gate.GestureDue(Time.time))
-        {
-            _gate.GestureAttempt(Time.time,_random.NextDouble(),preferences.IntervalScale);
-            if(yawn && _random.NextDouble()<.5)avatar.BeginIdlePose(8);
-            else if(gestures && _random.NextDouble()<.65)avatar.BeginIdlePose(kinds[_random.Next(kinds.Length)]);
-        }
-        if(preferences.Frequency=="關")avatar.StopIdlePose();
         return null;
+    }
+    internal static bool Moving(NPC_Info employee)
+    {
+        var agent=employee.GetComponent<NavMeshAgent>();
+        return agent==null || !agent.enabled || !agent.isOnNavMesh || agent.pathPending || agent.velocity.sqrMagnitude>.01f ||
+            agent.hasPath && agent.remainingDistance>agent.stoppingDistance+.1f;
+    }
+    internal static bool CanPose(NPC_Info employee,bool requested=false)
+    {
+        return employee!=null && employee.isEmployee && !employee.employeeDismissed &&
+            NPC_Manager.Instance!=null && !NPC_Manager.Instance.employeesOnRiot &&
+            CompanionLifePolicy.CanPose(employee.taskPriority,employee.state,employee.equippedItem,Moving(employee),requested);
     }
     private static long Experience(NPC_Info e)=>e==null?0:(long)e.cashierExperience+e.restockerExperience+e.storageExperience+
         e.securityExperience+e.technicianExperience+e.orderingExperience+e.manufacturingExperience;
-    internal static bool Idle(NPC_Info employee)
+    internal static bool NativeIdle(NPC_Info employee)
     {
         var manager=NPC_Manager.Instance;
         if(employee==null || manager==null || !employee.isEmployee || employee.employeeDismissed || manager.employeesOnRiot)return false;
-        var agent=employee.GetComponent<NavMeshAgent>();
-        bool moving=agent==null || !agent.enabled || !agent.isOnNavMesh || agent.pathPending || agent.velocity.sqrMagnitude>.01f ||
-            agent.hasPath && agent.remainingDistance>agent.stoppingDistance+.1f;
+        bool moving=Moving(employee);
         bool known=RestockAssignments.TryGetWaitTarget(employee,out int wait);
-        if(!CompanionLifePolicy.Idle(employee.taskPriority,employee.state,employee.equippedItem,employee.playingCoroutine,known,wait,moving))return false;
+        return CompanionLifePolicy.Idle(employee.taskPriority,employee.state,employee.equippedItem,employee.playingCoroutine,known,wait,moving);
+    }
+    internal static bool Idle(NPC_Info employee)
+    {
+        if(!NativeIdle(employee))return false;
+        var manager=NPC_Manager.Instance;
         // Conservative checks: never borrow a cashier assigned to a till or a busy specialist.
         switch(employee.taskPriority)
         {

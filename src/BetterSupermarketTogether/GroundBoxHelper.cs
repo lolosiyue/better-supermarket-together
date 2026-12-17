@@ -43,7 +43,8 @@ internal static class GroundBoxHelper
         float shortest = float.MaxValue;
         foreach (Transform child in root.transform)
         {
-            if (reserved.Contains(child.gameObject)) continue;
+            if (reserved.Contains(child.gameObject) || !manufacturing &&
+                BetterSupermarketPlugin.Instance?.Companion?.WorkWorld.Reserved(child.gameObject)==true) continue;
             int count, product;
             string recipe = null;
             if (manufacturing)

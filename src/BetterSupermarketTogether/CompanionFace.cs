@@ -35,7 +35,38 @@ internal sealed class CompanionFaceRig
             }
             if (list.Count > 0) _presets[preset.Key] = list;
         }
+        foreach(var list in byNode.Values)
+            foreach(var renderer in list)
+            {
+                if(renderer==null || renderer.sharedMesh==null)continue;
+                foreach(var key in new[]{"earL","earR"})
+                {
+                    int index=renderer.sharedMesh.GetBlendShapeIndex(key);
+                    if(index>=0)_presets[key]=new List<Bind>{new Bind{Slot=Slot(renderer,index),Index=index,Weight=1}};
+                }
+            }
         _values = new float[_renderers.Count];
+    }
+
+    // The hash-checked maid model has head-weighted ear fins. Append two local morphs
+    // after the authored presets so their indices and the VRM on disk remain unchanged.
+    internal static void AddEars(Mesh mesh)
+    {
+        var vertices=mesh.vertices;
+        foreach(int side in new[]{1,-1})
+        {
+            var delta=new Vector3[vertices.Length];
+            var pivot=new Vector3(side*.121f,1.519f,-.222f);
+            var turn=Quaternion.AngleAxis(side*24f,Vector3.forward);
+            for(int i=0;i<vertices.Length;i++)
+            {
+                var v=vertices[i];
+                if(side*v.x<=.122f || v.y<1.45f || v.y>1.575f || v.z<-.27f)continue;
+                float blend=Mathf.SmoothStep(0,1,(side*v.x-.122f)/.034f);
+                delta[i]=(turn*(v-pivot)-(v-pivot))*blend;
+            }
+            mesh.AddBlendShapeFrame(side>0?"earL":"earR",100,delta,null,null);
+        }
     }
 
     private int Slot(SkinnedMeshRenderer renderer, int index)

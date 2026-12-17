@@ -4,12 +4,50 @@ namespace BetterSupermarketTogether;
 
 // Pure timing rules for companionship reactions. Unity sampling lives in the callers.
 
+// A greeting belongs to the first encounter, even when the employee is busy.
+internal sealed class CompanionWelcome
+{
+    private double _until;
+    internal void Begin(double now) => _until=now+12;
+    internal void Clear() => _until=0;
+    internal bool Take(double now,bool enabled,bool seen)
+    {
+        if(!enabled || now>=_until)Clear();
+        if(_until<=0 || !seen)return false;
+        Clear();
+        return true;
+    }
+}
+
+internal sealed class CompanionWavePolicy
+{
+    private double _quiet;
+    internal bool Settled => _quiet>=1;
+    internal void Reset() => _quiet=0;
+    internal void Observe(double dt,bool idle,double distance)
+    {
+        // The agent can report zero velocity during a path change or externally driven travel.
+        if(!idle || dt<0 || dt>.25 || distance>.002+.06*dt)Reset();
+        else _quiet=Math.Min(1,_quiet+dt);
+    }
+    internal static bool TaskFree(bool assistant,bool eating,bool owns,bool resting) =>
+        !assistant && !eating && (!owns || resting);
+}
+
 // Natural eye contact: look for a while, glance away briefly, look back. While working
 // she only glances over occasionally and never fully turns.
 internal sealed class CompanionGazePolicy
 {
     private double _nextSwitch = double.NegativeInfinity;
     private bool _looking;
+    private double _lastVisible=double.NegativeInfinity;
+    // Visibility samples arrive at 5 Hz. One obstructed ray must not restart eye contact.
+    internal bool Visible(double now,bool sample,bool enabled)
+    {
+        if(!enabled)_lastVisible=double.NegativeInfinity;
+        else if(sample)_lastVisible=now;
+        return now-_lastVisible<.30;
+    }
     internal double Weight { get; private set; }
     internal bool Looking => _looking;
 

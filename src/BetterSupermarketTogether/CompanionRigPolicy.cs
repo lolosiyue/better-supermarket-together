@@ -57,6 +57,42 @@ internal static class CompanionRigPolicy
         return new[] { role };
     }
 
+    // Compare to this model's neutral orientation relative to the upper body, not
+    // the raw bone Euler angles. Preserve breathing and small native head movements.
+    internal static Quaternion RestingRotation(Quaternion torso, Quaternion bindOffset, Quaternion animated, float limit)
+    {
+        var neutral = Quaternion.Normalize(torso * bindOffset);
+        float cosine = Math.Min(1f, Math.Abs(Quaternion.Dot(neutral, animated)));
+        float angle = (float)(Math.Acos(cosine) * (360.0 / Math.PI));
+        if (angle <= limit) return animated;
+        if (angle >= 55f) return neutral;
+        // Ease out large idle turns, including native side tilts, without a hard snap.
+        float t = (angle - limit) / (55f - limit);
+        float retain = 1f - t*t*(3f - 2f*t);
+        return Quaternion.Slerp(neutral,animated,limit*retain/angle);
+    }
+
+    // Filter the final pose in employee space. The root can turn freely, while
+    // pose changes, animated neck keys and camera cutoffs share one angular budget.
+    internal static Quaternion Follow(Quaternion previous, Quaternion target, float dt, float degreesPerSecond)
+    {
+        float step=Math.Min(.05f,Math.Max(0,dt));
+        if(step==0)return previous;
+        float dot=Math.Min(1f,Math.Abs(Quaternion.Dot(previous,target)));
+        float angle=(float)(Math.Acos(dot)*360/Math.PI);
+        float gain=(float)(1-Math.Exp(-13*step));
+        if(angle>.001f)gain=Math.Min(gain,degreesPerSecond*step/angle);
+        return Quaternion.Normalize(Quaternion.Slerp(previous,target,gain));
+    }
+
+    internal const float GazeCone = 70f;
+    internal static float PassiveYaw(float target)
+    {
+        // Let the gaze return to centre before a side or rear viewer crosses the angle wrap.
+        float t = Math.Max(0f, Math.Min(1f, (Math.Abs(target)-35f)/(GazeCone-35f)));
+        return Math.Max(-18f,Math.Min(18f,target)) * (1f-t*t*(3f-2f*t));
+    }
+
     // Compare rotations in a common character frame, preserving each rig's bind axes.
     internal static Quaternion Rotation(Quaternion current, Quaternion bind, Quaternion alignment, Quaternion targetBind)
     {

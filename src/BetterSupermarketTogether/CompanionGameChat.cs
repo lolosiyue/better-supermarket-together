@@ -75,6 +75,7 @@ internal static class CompanionGameChatPatch
         var companion = BetterSupermarketPlugin.Instance?.Companion;
         if (companion == null || !companion.GameChatEnabled || !BetterSupermarketPlugin.IsHost ||
             !BetterSupermarketPlugin.EnablePlugin || __instance != LobbyController.Instance?.LocalplayerController) return;
+        companion.ReactToWords(__0);
         if (CompanionChatPolicy.TryParse(__0, companion.ChatAliases, CompanionGameChat.PlayerNames(), out string prompt))
             companion.SendToHarness(prompt);
     }

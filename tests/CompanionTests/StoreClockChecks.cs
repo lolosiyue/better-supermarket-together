@@ -8,6 +8,12 @@ internal sealed class GameData
     internal static GameData Instance;
     internal bool isServer = true;
     internal int gameDay = 136;
+    internal float gameFunds;
+    internal bool rejectDebit;
+    private void UserCode_CmdAlterFundsWithoutExperience__Single(float change)
+    {
+        if (!rejectDebit) gameFunds+=change;
+    }
     internal float timeOfDay { get; private set; } = 8f;
     internal bool isSupermarketOpen { get; private set; }
     internal int OpenRequests, DayRequests;

@@ -52,6 +52,7 @@ internal static partial class SettingsPanelUI
         _page4 = NewStretch(_panel.transform, "DeepSeekCompanion");
         var parent = _page4.transform;
         NewText(parent, "DeepSeek 娘 · 超市同伴", 22, new Vector2(-285, 292), new Vector2(410, 32), TextAnchor.MiddleLeft);
+        AddButton(parent, "賣場規劃師", new Vector2(145,292), new Vector2(174,32), new Color(.08f,.43f,.39f), () => ShowPage(7));
         AddButton(parent, "返回", new Vector2(355,292), new Vector2(85,32), new Color(.2f,.35f,.55f), () => ShowPage(1));
         _binding = NewText(parent, "", 15, new Vector2(-100,249), new Vector2(770,28), TextAnchor.MiddleLeft);
         AddButton(parent, "解除綁定", new Vector2(415,249), new Vector2(130,30), new Color(.4f,.3f,.35f), () => Companion.Unbind());
@@ -65,8 +66,12 @@ internal static partial class SettingsPanelUI
         _researchLabel = research.GetComponentInChildren<Text>();
         AddButton(parent,"停止計畫",new Vector2(230,212),new Vector2(150,30),new Color(.5f,.25f,.3f),()=>Companion.StopWork());
         AddButton(parent,"指向貨架",new Vector2(410,212),new Vector2(150,30),new Color(.2f,.35f,.5f),()=>Companion.SelectShelf());
-        _connection = NewText(parent, "", 18, new Vector2(0,164), new Vector2(960,32), TextAnchor.MiddleLeft);
-        NewText(parent, "按 T 在遊戲聊天傳送訊息給 Harness，無須加 @。", 16, new Vector2(0,126), new Vector2(960,36), TextAnchor.MiddleLeft);
+        _connection = NewText(parent, "", 18, new Vector2(0,170), new Vector2(960,28), TextAnchor.MiddleLeft);
+        NewText(parent, "按 T 在遊戲聊天傳送訊息給 Harness，無須加 @。", 16, new Vector2(0,142), new Vector2(960,24), TextAnchor.MiddleLeft);
+        NewText(parent,"商品名稱或編號",16,new Vector2(-385,106),new Vector2(190,30),TextAnchor.MiddleLeft);
+        var product=CompanionInput(parent,new Vector2(-130,106),new Vector2(310,32),"",80);
+        AddButton(parent,"拿一箱跟我",new Vector2(145,106),new Vector2(210,32),new Color(.16f,.44f,.34f),()=>Companion.BoxCommand("fetch_box",product.text));
+        AddButton(parent,"放到所指貨架",new Vector2(370,106),new Vector2(214,32),new Color(.2f,.35f,.55f),()=>Companion.BoxCommand("place_box","selected"));
         NewText(parent, "工作計畫", 18, new Vector2(-240,65), new Vector2(470,30), TextAnchor.MiddleLeft);
         NewText(parent, "行為偏好", 18, new Vector2(250,65), new Vector2(450,30), TextAnchor.MiddleLeft);
         _workStatus = CompanionReadout(parent, "WorkPlanViewport", new Vector2(-240,-70), new Vector2(470,226), 16);

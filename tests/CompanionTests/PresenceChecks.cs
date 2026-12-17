@@ -28,6 +28,34 @@ internal static class PresenceChecks
         check(visit.Promised && visit.Remind(true),"same-day reload restores the appointment from Harness");
         visit.Day(9);
         check(!visit.Yesterday,"missed appointment is never called a kept promise");
+        var welcome=new CompanionWelcome();
+        welcome.Begin(3);
+        check(!welcome.Take(4,true,false) && welcome.Take(5,true,true) && !welcome.Take(6,true,true),
+            "first encounter consumes the welcome even when busy");
+        welcome.Begin(7);
+        check(!welcome.Take(19,true,true),"no stale welcome after twelve seconds");
+        welcome.Begin(20);
+        check(!welcome.Take(21,false,true) && !welcome.Take(22,true,true),"disabled greeting cannot replay later");
+        check(!CompanionWavePolicy.TaskFree(true,false,false,false) &&
+              !CompanionWavePolicy.TaskFree(false,true,false,false) &&
+              !CompanionWavePolicy.TaskFree(false,false,true,false) &&
+              CompanionWavePolicy.TaskFree(false,false,true,true),"follow, rice and jobs block waves while a genuine rest permits them");
+        foreach(int fps in new[]{30,60,144})
+        {
+            var wave=new CompanionWavePolicy();
+            double dt=1d/fps;
+            for(int k=0;k<fps*2;k++)wave.Observe(dt,true,2*dt);
+            check(!wave.Settled,"actual travel blocks a wave despite stale navigation velocity at "+fps);
+            for(int k=0;k<fps-1;k++)wave.Observe(dt,true,0);
+            check(!wave.Settled,"brief path stops do not allow waving at "+fps);
+            wave.Observe(dt,true,0);wave.Observe(dt,true,0);
+            check(wave.Settled,"a full stop allows a wave at "+fps);
+            wave.Observe(dt,false,0);
+            check(!wave.Settled,"work cancels even a stationary wave at "+fps);
+            for(int k=0;k<=fps;k++)wave.Observe(dt,true,0);
+            wave.Observe(dt,true,dt*1.5);
+            check(!wave.Settled,"running interrupts an existing wave at "+fps);
+        }
         var gaze=new CompanionGazePolicy();double t=0;
         void Step(double seconds,bool available,bool working){for(double end=t+seconds;t<end-1e-9;t+=.05)gaze.Update(t,.05,available,working,0);}
         Step(.5,true,false);

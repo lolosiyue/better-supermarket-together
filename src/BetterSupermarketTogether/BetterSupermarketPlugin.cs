@@ -19,7 +19,7 @@ public class BetterSupermarketPlugin : BaseUnityPlugin
 
 	public const string PluginName = "Better Supermarket Together";
 
-	public const string PluginVersion = "1.7.1";
+	public const string PluginVersion = "1.14.0";
 
     internal DeepSeekCompanion Companion { get; private set; }
 
@@ -172,8 +172,6 @@ public class BetterSupermarketPlugin : BaseUnityPlugin
 
 	private ConfigEntry<string> _groupMinStock;
 
-	private ConfigEntry<int> _extraSlotsPurchased;
-
 	private ConfigEntry<int> _extraSlotBaseCost;
 
 	private bool _extraSlotsApplied;
@@ -235,7 +233,6 @@ public class BetterSupermarketPlugin : BaseUnityPlugin
 
 	private int _promoLastDay = -1;
 
-	internal ModText.Message LastStaffPurchaseMessage = "";
 
 	internal static bool EnablePlugin
 	{
@@ -341,7 +338,16 @@ public class BetterSupermarketPlugin : BaseUnityPlugin
 		}
 	}
 
-	internal int ExtraSlotCost => _extraSlotBaseCost.Value * (_extraSlotsPurchased.Value + 1);
+	internal int ExtraSlotCost => StaffSlotSave.Price(_extraSlotBaseCost.Value);
+
+    internal string StaffSlotLabel()
+    {
+        if (!_enable.Value) return ModText.Get("請先啟用模組");
+        if (!StaffSlotSave.Bind(NPC_Manager.Instance)) return ModText.Get("等待本店員工資料載入");
+        if (StaffSlotSave.Purchased >= StaffSlotSave.Maximum) return ModText.Get("已達額外名額上限");
+        ApplyExtraEmployeeSlots(NPC_Manager.Instance);
+        return ModText.Format("原版 {0} + MOD {1} · 下一格 ${2}", StaffCapacity.NativeLimit(NPC_Manager.Instance), StaffSlotSave.Purchased, ExtraSlotCost);
+    }
 
 	private void Awake()
 	{
@@ -403,7 +409,7 @@ public class BetterSupermarketPlugin : BaseUnityPlugin
 		_minTotalStockProduction = Config.Bind("Restock", "MinTotalStockProduction", 100, new ConfigDescription(ModText.Description("生產部原料的最低倉庫總量門檻（確保生產線不斍）", "Minimum reserve stock for all production ingredients; use the higher of this and the category minimum."), new AcceptableValueRange<int>(0, 100000)));
 		_minTotalStockHygiene = Config.Bind("Restock", "MinTotalStockHygiene", 100, new ConfigDescription(ModText.Description("紙巾/衛生/清潔類產品的最低倉庫總量門檻", "Minimum reserve stock for hygiene and cleaning products."), new AcceptableValueRange<int>(0, 100000)));
 		_groupMinStock = Config.Bind("Restock", "GroupMinStock", "4:100,5:100", ModText.Description("分類最低庫存覆寫（格式 分類:數量,分類:數量；分類編號見 productGroup0-18，4=衛生 5=清潔）。未列出的分類使用 MinTotalStockDefault。設定面板第 2 頁可調。", "Category reserve overrides: category:quantity,category:quantity. Groups are productGroup0-18 (4 hygiene, 5 cleaning). Unlisted groups use MinTotalStockDefault. Adjustable on settings page 2."));
-		_extraSlotsPurchased = Config.Bind("Staff", "ExtraSlotsPurchased", 0, new ConfigDescription(ModText.Description("已用金錢解鎖的額外員工上限數（自動維護，請勿手改）", "Automatically maintained number of purchased extra employee slots. Do not edit manually."), new AcceptableValueRange<int>(0, 100)));
+		StaffSlotSave.ImportFile = Path.Combine(Paths.ConfigPath, "BetterSupermarketTogether.StaffImport.txt");
 		_extraSlotBaseCost = Config.Bind("Staff", "ExtraSlotBaseCost", 5000, new ConfigDescription(ModText.Description("第 1 個額外員工上限的價格；之後每個遞增一倍基底（5000、10000、15000……）", "Base cost of the first extra employee slot. Later slots cost base times slot number (5000, 10000, 15000...)."), new AcceptableValueRange<int>(100, 100000)));
 		_autoRename = Config.Bind("Naming", "AutoRenameEmployees", defaultValue: true, ModText.Description("載入存檔時，把所有員工 NPC 依「EmployeeNames」清單依序命名。", "Assign the EmployeeNames list sequentially when loading, except employees whose names have been explicitly chosen."));
 		_employeeNames = Config.Bind("Naming", "EmployeeNames", "小明,小華,小美,阿傑,小玲,大偉,小婷,阿強,小龍,阿珍,小玉,阿豪", ModText.Description("員工名稱清單（逗號分隔）；員工數超過清單時會加編號循環。", "Comma-separated default employee names. Add numbered cycles when employee count exceeds the list."));
@@ -449,6 +455,8 @@ public class BetterSupermarketPlugin : BaseUnityPlugin
         _hostGame = GameData.Instance;
         _hostSessionActive = true;
         Companion?.Tick();
+        var companionEmployee = Companion?.BoundEmployee;
+        CompanionTrayHeight.Tick(companionEmployee,ProductionLifecycle.AssignedTable(companionEmployee));
 		if (flag && !_loadAnnounced)
 		{
 			_loadAnnounced = true;
@@ -619,7 +627,9 @@ public class BetterSupermarketPlugin : BaseUnityPlugin
         PendingNotification = null;
         if (!_hostSessionActive) return;
         _hostSessionActive = false;
+        SettingsPanelUI.ResetFloor();
         Companion?.Reset();
+        StaffSlotSave.Close(_hostGame);
         _hostGame = null;
         _hostSessionGeneration++;
         _loadAnnounced = _renamedThisSession = _extraSlotsApplied = _ordering = false;
@@ -630,12 +640,14 @@ public class BetterSupermarketPlugin : BaseUnityPlugin
         _cooldownUntilNight.Clear(); _cooldownUntilDaytime.Clear();
         _zeroStreak.Clear(); _seenProducts.Clear(); _lastOrderOutcome.Clear();
         StaffCapacity.Reset();
+        CompanionTrayHeight.Reset();
         ProductionAutomation.Reset();
         SettingsPanelUI.ResetForSceneChange();
     }
 
     private void OnDestroy()
     {
+        CompanionTrayHeight.Reset();
         SettingsPanelUI.ResetForSceneChange();
         Companion?.Dispose();
     }
@@ -775,23 +787,9 @@ public class BetterSupermarketPlugin : BaseUnityPlugin
 
 	internal void PurchaseEmployeeSlotFromUi()
 	{
-		if (TryPurchaseEmployeeSlot(out var message))
-		{
-			LastStaffPurchaseMessage = new ModText.Message("已購買：{0}", message);
-			if (_notifications.Value)
-			{
-				PendingNotification = "`" + message;
-			}
-		}
-		else
-		{
-			LastStaffPurchaseMessage = new ModText.Message("{0}（僱用上限 +1）", message);
-			if (_notifications.Value)
-			{
-				PendingNotification = "`" + message;
-			}
-		}
-	}
+        TryPurchaseEmployeeSlot(out var message);
+        if (_notifications.Value) PendingNotification = "`" + message;
+    }
 
 	internal bool TryPurchaseEmployeeSlot(out ModText.Message message)
 	{
@@ -802,35 +800,30 @@ public class BetterSupermarketPlugin : BaseUnityPlugin
 			message = "未進入遊戲";
 			return false;
 		}
-		if (!instance.isServer)
-		{
-			message = "僅主機可購買";
-			return false;
-		}
-		if (!instance2.initialEmployeesSpawnIsFinished)
+        if (!IsHost || !instance.isServer || !instance2.isServer)
         {
-            message = "員工資料仍在載入，請稍後再試";
+            message = "僅主機可購買";
+            return false;
+        }
+        if (!_enable.Value) { message = "請先啟用模組"; return false; }
+        if (!StaffSlotSave.Bind(instance2)) { message = "等待本店員工資料載入"; return false; }
+        ApplyExtraEmployeeSlots(instance2);
+        if (StaffSlotSave.Purchased >= StaffSlotSave.Maximum) { message = "已達額外名額上限"; return false; }
+        if (!StaffSlotSave.Buy(_extraSlotBaseCost.Value, out int extraSlotCost))
+        {
+            message = instance.gameFunds < extraSlotCost ? new ModText.Message("資金不足（需 ${0}）", extraSlotCost)
+                : new ModText.Message("未確認扣款，未增加 MOD 名額。");
             return false;
         }
         ApplyExtraEmployeeSlots(instance2);
-        if (_extraSlotsPurchased.Value >= 100) { message = "已達額外名額上限"; return false; }
-        int extraSlotCost = ExtraSlotCost;
-		if (instance.gameFunds < (float)extraSlotCost)
-		{
-			message = new ModText.Message("資金不足（需 ${0}）", extraSlotCost);
-			return false;
-		}
-		instance.CmdAlterFundsWithoutExperience(-extraSlotCost);
-		_extraSlotsPurchased.Value++;
-		ApplyExtraEmployeeSlots(instance2);
-		message = new ModText.Message("員工上限 +1（花費 ${0}）", extraSlotCost);
-		Log.LogInfo("Staff: extra employee slot purchased for $" + extraSlotCost + " (total extra: " + _extraSlotsPurchased.Value + ")");
+        message = new ModText.Message("員工上限 +1（花費 ${0}）", extraSlotCost);
+        Log.LogInfo($"Staff: extra employee slot purchased for ${extraSlotCost} (shop total: {StaffSlotSave.Purchased})");
 		return true;
 	}
 
 	private void ApplyExtraEmployeeSlots(NPC_Manager npc)
     {
-        if (_enable.Value) StaffCapacity.Apply(npc, _extraSlotsPurchased.Value);
+        if (_enable.Value && StaffSlotSave.Bind(npc)) StaffCapacity.Apply(npc, StaffSlotSave.Purchased);
     }
 
 	private int MinStockFor(int productId, ProductListing pl)
@@ -922,7 +915,7 @@ public class BetterSupermarketPlugin : BaseUnityPlugin
 		{
 			Log.LogInfo("==== AR2230 DIAGNOSTICS START ====");
 			Log.LogInfo($"day={gd.gameDay} time={gd.timeOfDay:0.00} funds={gd.gameFunds:0} open={gd.isSupermarketOpen} isServer={gd.isServer}");
-			Log.LogInfo($"maxEmployees={NPC_Manager.Instance.maxEmployees} hired={NPC_Manager.Instance.numberOfHiredEmployees} extraSlots={_extraSlotsPurchased.Value} applied={_extraSlotsApplied}");
+			Log.LogInfo($"maxEmployees={NPC_Manager.Instance.maxEmployees} hired={NPC_Manager.Instance.numberOfHiredEmployees} extraSlots={StaffSlotSave.Purchased} applied={_extraSlotsApplied}");
 			NPC_Manager instance = NPC_Manager.Instance;
 			if (instance != null && instance.employeeParentOBJ != null)
 			{

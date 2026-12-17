@@ -17,6 +17,12 @@ internal static class StaffCapacity
         _baseLimit = _appliedExtras = _lastLimit = 0;
     }
 
+    internal static int NativeLimit(NPC_Manager npc)
+    {
+        if (npc == null) return 0;
+        return _manager == npc ? _baseLimit : npc.maxEmployees;
+    }
+
     internal static void Apply(NPC_Manager npc, int extras)
     {
         if (!BetterSupermarketPlugin.IsHost || npc == null || !npc.isServer || !npc.initialEmployeesSpawnIsFinished) return;

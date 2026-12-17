@@ -7,8 +7,6 @@ internal static class WarehouseOptimizer
 {
 	internal static bool PatchWarned;
 
-	internal static bool ConsolidateWarned;
-
 	internal static int FindFreeRow(Data_Container container, int productId, HashSet<long> claimedSlots, int containerIndex)
 	{
 		int[] productInfoArray = container.productInfoArray;

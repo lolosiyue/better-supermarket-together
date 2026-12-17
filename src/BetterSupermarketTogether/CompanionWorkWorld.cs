@@ -10,7 +10,7 @@ using UnityEngine.AI;
 namespace BetterSupermarketTogether;
 
 // Runtime target IDs are tied to object identity for this shop session, never sibling indices.
-internal sealed class CompanionWorkWorld : ICompanionWorkWorld
+internal sealed partial class CompanionWorkWorld : ICompanionWorkWorld
 {
     private sealed class Goal
     {
@@ -24,13 +24,44 @@ internal sealed class CompanionWorkWorld : ICompanionWorkWorld
     private int? _originalRole;
     private CompanionStep _step;
     private CompanionResearch _research;
+    private CompanionCarry _carry;
+    internal bool Carrying => !_handoff && _carry?.Picked==true;
+    internal JObject BoxState => _carry==null ? null : new JObject {
+        ["stage"]=_handoff?"returning":!_carry.Picked?"fetching":_carry.ShelfId!=null?"delivering":
+            _order==null || _order.To=="hold"?"following":_order.To,
+        ["product_id"]=_carry.Product,["name"]=Name(_carry.Product),["units"]=_carry.Picked?_employee.boxNumberOfProducts:0,
+        ["shelf_id"]=_carry.ShelfId,["selected_shelf"]=SelectedShelf
+    };
+    internal ModText.Message ResolveBox(string query,out int id) => CompanionCarry.Resolve(query,Stock().Keys,Name,out id);
+    internal ModText.Message PlaceBox(string query)
+    {
+        if(_carry==null || _handoff || !_following || _employee==null)return "請先讓我去倉庫拿一箱商品。";
+        string id=string.Equals(query?.Trim(),"selected",StringComparison.OrdinalIgnoreCase)?SelectedShelf:query?.Trim().ToUpperInvariant();
+        var shelf=Find(id);
+        if(shelf==null)return "請指向一般商品貨架。";
+        var result=_carry.Place(_employee,shelf,id);
+        if(_carry.ShelfId!=null && _order!=null)_order.Set("hold",default);
+        return result;
+    }
+    internal void ReserveBox(GameObject requester,HashSet<int> shelves,HashSet<long> sources)
+    {
+        if(_following && !_handoff && _employee!=null && _employee.gameObject!=requester)
+        {
+            _carry?.Reserve(shelves,sources);
+            if(_carry==null && _order!=null && _order.Source!=null && ValidShelf(_order.Source))
+                shelves.Add(_order.Source.transform.GetSiblingIndex());
+            if(_order!=null && _order.To=="stock" && ValidShelf(_order.Target))
+                shelves.Add(_order.Target.transform.GetSiblingIndex());
+        }
+    }
     private int _nextId=1, _expectedRole, _followPreviousRole;
     private bool _handoff, _following, _oldStopped, _externalOverride;
     private bool _externalEvent;
     internal bool ChangingNativeRole { get; private set; }
     private long _baseline;
     private float _lastProgress, _followBlocked, _nextFollow, _followProgress;
-    private Vector3 _followPosition;
+    private Vector3 _followPosition,_hostPosition;
+    private float _hostMoved,_yieldUntil;
     private int _remaining;
     internal string SelectedShelf { get; private set; }
     internal NPC_Info Employee => _employee;
@@ -193,8 +224,9 @@ internal sealed class CompanionWorkWorld : ICompanionWorkWorld
     internal CompanionStep ImportTarget(CompanionWorkWorld source,CompanionStep step)
     {
         var shelf=source.Find(step.Shelf);
-        return shelf==null?null:new CompanionStep{Kind="restock",Shelf=Id(shelf),Product=step.Product};
+        return shelf==null?null:new CompanionStep{Kind="restock",Shelf=Id(shelf),Product=step.Product,RowPair=step.RowPair,OneDelivery=step.OneDelivery};
     }
+    internal void SelectAim(string id)=>SelectedShelf=id;
     internal ModText.Message PointAtShelf()
     {
         SelectedShelf=null;
@@ -223,6 +255,13 @@ internal sealed class CompanionWorkWorld : ICompanionWorkWorld
     public ModText.Message Start(CompanionStep step)
     {
         if(_employee==null || Manager==null || !Manager.isServer)return "員工目前不可用。";
+        _order=step.Order as CompanionOrder;
+        if(_order!=null)_order.Set(_order.To,_order.Point);
+        if(step.Kind=="carry" || _order?.From=="warehouse")
+        {
+            var error=CompanionCarry.Select(_employee,step.Product.Value,out _carry);
+            if(error!=null)return error;
+        }
         if (step.Kind == "research")
         {
             var error = CompanionResearch.Select(_employee, step.Product, out _research);
@@ -231,7 +270,8 @@ internal sealed class CompanionWorkWorld : ICompanionWorkWorld
         }
         if(!_originalRole.HasValue)_originalRole=_employee.taskPriority;
         _step=step;_handoff=false;_externalOverride=false;_goals.Clear();
-        int role=(step.Kind=="follow" || step.Kind=="guide" || step.Kind=="research")?0:step.Kind=="restock"?2:Array.IndexOf(CompanionProtocol.Roles,step.Role);
+        bool direct=step.Kind=="follow" || step.Kind=="guide" || step.Kind=="research" || step.Kind=="carry" || _order!=null;
+        int role=step.Kind=="restock" || step.Kind=="carry" || _order?.From!=null ? 2 : direct ? 0 : Array.IndexOf(CompanionProtocol.Roles,step.Role);
         _followPreviousRole=_employee.taskPriority;
         if(step.Kind=="restock")
         {
@@ -255,18 +295,20 @@ internal sealed class CompanionWorkWorld : ICompanionWorkWorld
         }
         if(!SetRole(role))return "遊戲未接受職務變更。";
         _expectedRole=role;_baseline=Experience();
-        if(step.Kind=="restock" || step.Kind=="follow" || step.Kind=="guide" || step.Kind=="research")
+        if(step.Kind=="restock" || direct)
         {
             _employee.StopCoroutinesFromManager();_employee.state=0;RestockAssignments.ForgetTask(_employee);
             var agent=_employee.GetComponent<NavMeshAgent>();
             if(agent!=null && agent.enabled && agent.isOnNavMesh)agent.ResetPath();
         }
-        if(step.Kind=="follow" || step.Kind=="guide" || step.Kind=="research")
+        if(direct)
         {
             var agent=_employee.GetComponent<NavMeshAgent>();
             if(agent==null || !agent.enabled || !agent.isOnNavMesh)return "員工不在可行走區域。";
             _oldStopped=agent.isStopped;_following=true;_followBlocked=0;_nextFollow=0;
             _followProgress=Time.time;_followPosition=_employee.transform.position;
+            _hostMoved=Time.time;_yieldUntil=0;
+            if(FirstPersonController.Instance!=null)_hostPosition=FirstPersonController.Instance.transform.position;
         }
         return null;
     }
@@ -304,6 +346,15 @@ internal sealed class CompanionWorkWorld : ICompanionWorkWorld
         detail=null;
         if(_employee==null || _employee.employeeDismissed){detail="員工目前不可用。";return CompanionProgress.Failed;}
         if(_employee.taskPriority!=_expectedRole){if(!_externalOverride)_externalEvent=true;_externalOverride=true;detail="職務已由其他介面更改。";return CompanionProgress.Failed;}
+        if(_order!=null || step.Kind=="carry")
+        {
+            // The walk to either rack does not count against the follow timeout.
+            if(_carry==null || !_carry.Picked || _carry.ShelfId!=null || _order!=null && _order.To!="hold"){_followProgress=Time.time;_nextFollow=0;_followBlocked=0;}
+            bool collecting=_carry!=null && !_carry.Picked;
+            var progress=_order!=null?OrderTick(out detail):_carry.Poll(_employee,Follow,out detail);
+            if(collecting && _carry.Picked)PickupObserved?.Invoke(_carry.Product);
+            return progress;
+        }
         if(step.Kind=="research") return _research.Poll(_employee,elapsed,out detail);
         if(step.Kind=="work")
         {
@@ -365,7 +416,25 @@ internal sealed class CompanionWorkWorld : ICompanionWorkWorld
         if(ready)
         {
             var route=new EmployeeNavigation(_employee.gameObject);
-            if(route.IsNear(player.transform.position,FollowDistance)){agent.isStopped=true;agent.ResetPath();_followBlocked=0;_followProgress=now;return true;}
+            var host=player.transform;
+            if((host.position-_hostPosition).sqrMagnitude>.015f){_hostMoved=now;_hostPosition=host.position;}
+            if(route.IsNear(host.position,FollowDistance))
+            {
+                _followBlocked=0;_followProgress=now;
+                var offset=_employee.transform.position-host.position;
+                float side=Vector3.Dot(offset,host.right);
+                if(now<_yieldUntil && (agent.pathPending || agent.hasPath))return true;
+                if(CompanionMoments.StepAside(Vector3.Dot(offset,host.forward),side,offset.magnitude,now-_hostMoved))
+                {
+                    var beside=host.position-host.forward*.45f;
+                    var shift=host.right*(side<0?-1.45f:1.45f);
+                    bool Clear(Vector3 p)=>route.TrySample(p,out var q) && (q-host.position).sqrMagnitude>1.15f &&
+                        (q-p).sqrMagnitude<.36f && route.IsNear(q,3.2f) && route.MoveTo(q);
+                    if(Clear(beside+shift) || Clear(beside-shift)){_yieldUntil=now+1.65f;return true;}
+                }
+                if(!agent.isStopped || agent.hasPath){agent.isStopped=true;agent.ResetPath();}
+                return true;
+            }
             if(Vector3.SqrMagnitude(_employee.transform.position-_followPosition)>.04f){_followPosition=_employee.transform.position;_followProgress=now;}
             if(now-_followProgress>45)return false;
             float scale=FollowDistance/3.5f;
@@ -375,9 +444,20 @@ internal sealed class CompanionWorkWorld : ICompanionWorkWorld
         if(_followBlocked==0)_followBlocked=now;
         return now-_followBlocked<30;
     }
-    public void PrepareHandoff() { _handoff=true; }
+    private void ReturnBox()
+    {
+        if(_carry==null || !_following || _employee==null || _externalOverride ||
+            _employee.taskPriority!=2 || _employee.equippedItem!=1)return;
+        var agent=_employee.GetComponent<NavMeshAgent>();
+        if(agent!=null && agent.enabled && agent.isOnNavMesh){agent.ResetPath();agent.isStopped=false;}
+        _employee.state=5;
+        _following=false; // Only once. Vanilla now owns the trip back to storage or recycling.
+    }
+    public void PrepareHandoff() { _handoff=true; ReturnBox(); }
     public void Release()
     {
+        ReturnBox();
+        _carry=null;_order=null;
         if(_following && _employee!=null)
         {
             var agent=_employee.GetComponent<NavMeshAgent>();

@@ -108,6 +108,7 @@ internal static class PlanningChecks
         world.Safe=true;runner.Tick(1,world);
         check(world.Started.SequenceEqual(new[]{"restock"}) && runner.Active.Kind=="restock","first step starts at a safe boundary");
         world.Progress=CompanionProgress.Complete;world.Safe=false;runner.Tick(2,world);runner.Tick(3,world);
+        check(runner.Total==2 && runner.Finished==1 && runner.Progress(false).Contains("1/2"),"batch progress counts once during handoff");
         check(world.Started.Count==1 && runner.HandingOff,"completed A waits for box return before starting B");
         world.Safe=true;world.Progress=CompanionProgress.Running;runner.Tick(4,world);
         check(world.Started.SequenceEqual(new[]{"restock","work"}) && runner.Active.Role=="checkout","B starts only after A completes and handoff is safe");

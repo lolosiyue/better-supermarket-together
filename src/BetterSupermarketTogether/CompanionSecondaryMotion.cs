@@ -19,20 +19,20 @@ internal sealed class CompanionSecondaryMotion
         internal Transform Bone;
         internal Quaternion Rest;
         internal Vector3 Axis, Current, Previous, Gravity;
-        internal float Stiffness, Drag, Radius, Limit;
+        internal float Stiffness, Drag, Radius, Limit, Fabric;
         internal Guard[] Guards;
     }
     private readonly List<Joint> _joints = new List<Joint>();
-    private readonly Transform _root;
+    private readonly Transform _root,_hips;
     private Vector3 _lastPosition;
     private Quaternion _lastRotation;
     private float _previousStep=1f/60;
     private bool _ready;
     internal int Count => _joints.Count;
 
-    internal CompanionSecondaryMotion(JToken extension,Transform[] nodes,Transform root)
+    internal CompanionSecondaryMotion(JToken extension,Transform[] nodes,Transform root,Transform hips)
     {
-        _root=root;
+        _root=root; _hips=hips;
         if(!(extension?["springs"] is JArray springs))return;
         var guards=new List<Guard>();
         foreach(var c in (JArray)extension["colliders"] ?? new JArray())
@@ -64,12 +64,13 @@ internal sealed class CompanionSecondaryMotion
                     Gravity=Vector(j["gravityDir"])*(float)(j["gravityPower"]??0),
                     Stiffness=(float)(j["stiffness"]??1),Drag=Mathf.Clamp01((float)(j["dragForce"]??.5f)),
                     Radius=(float)(j["hitRadius"]??0),Guards=selected.ToArray(),
+                    Fabric=name.StartsWith("skirt") ? (i==0?.46f:i==1?.30f:i==2?.17f:.07f) : 0,
                     Limit=(name.StartsWith("skirt")?35:name=="whale_tail"?65:45)*Mathf.Deg2Rad });
             }
         }
     }
 
-    internal void Apply(float dt)
+    internal void Apply(float dt, CompanionMotionMath.Pose motion=default)
     {
         if(_root==null || dt<=0)return;
         bool reset=!_ready || dt>.15f || Vector3.Distance(_root.position,_lastPosition)>1.5f || Quaternion.Angle(_root.rotation,_lastRotation)>100;
@@ -91,6 +92,15 @@ internal sealed class CompanionSecondaryMotion
                 Transform bone=j.Bone;
                 bone.localRotation=j.Rest;
                 Vector3 origin=bone.position, rest=bone.TransformVector(j.Axis);
+                // Steer the spring rest direction before collision resolution. Preserve inertia as the hands release.
+                if(j.Fabric>0 && motion.Weight>0)
+                {
+                    var radial=Vector3.ProjectOnPlane(origin-_hips.position,_root.up).normalized;
+                    var tangent=Vector3.Cross(_root.up,radial);
+                    var target=Quaternion.AngleAxis(-motion.Flare*j.Fabric,tangent)*Quaternion.AngleAxis(motion.Skirt*j.Fabric,radial);
+                    rest=target*rest;
+                    bone.rotation=target*bone.rotation;
+                }
                 float length=rest.magnitude;
                 if(length<1e-6f)continue;
                 float scale=Scale(bone);

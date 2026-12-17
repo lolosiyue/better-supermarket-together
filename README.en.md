@@ -1,6 +1,20 @@
 # Better Supermarket Together
 
-**1.7.1 | Click your companion to assign work**
+**1.14.0 | Store planner, warehouse locations and department demand**
+
+Open **F7 → Store planner** or **F10 → Departments → Planner** as host. Inspect labelled and flexible racks, sales zones, online orders and production needs. Plaza has a phased warehouse blueprint. New unlocks, expansions and queue increases can trigger a chat suggestion when the companion is available. Review a task and confirm to start one delivery, transfer or native cycle. The planner does not buy or move fixtures, change labels or reserve physical stock. Harness can query the read-only **inspect_planner** tool.
+
+In the Plaza layout, open **F10 → Departments → Floor plan → Plaza** to inspect the store, warehouse, production rooms and surrounding ground. Drag to pan, scroll to zoom and select a gate or expansion cell for details. Preview all changes only the map colours. The map does not purchase upgrades or change door settings.
+
+Hosts can use **F10 → Departments → Floor plan** to see navigation areas and shelf locations, then preview a suggested swap or pick two matching retail racks. Select a zero-stock row to choose an unlocked compatible label or remove the existing one. Changes require explicit confirmation while closed with no customers. One undo is available within the same shop session, subject to a fresh state check. Storage, crafted fixtures and checkouts are display only. The map shows navigation coverage, not architectural boundaries.
+
+Hosts can open **F10 → Departments** before unlocking everything. Browse 20 departments by use, check required fixtures and find unlocked products without labels. F6 identifies an ordinary shelf and its departments. The plan only suggests vacant rows. It leaves layout, labels, inventory and progress intact. Shelf IDs are session-local. S is retail, P is crafted, and the number after the dot is the row. Allow one row per product as a starting point. Use Refresh after making changes.
+
+Use F6 on the floor to set an idle-time patrol within 12 metres until closing. A service round can cover up to four shelves, one repair, two litter stops and one restock trip. F7 shows progress. Click the companion to demonstrate the new brow and shoulder gestures. With bridge 0.5.0 the host can request daily warehouse tidying, shift alerts and a closing report independently of morning shelf inspections.
+
+As host, aim at a shelf, loose box or walkable floor and press **F6**. **Left Shift + F6** calls her over. Hand over an ordinary stocked box or free your hands to receive one. Mark the source shelf before choosing a destination. Enter a floor delivery list such as Milk*2,Eggs*3 (up to 24 boxes). Shift alerts are optional. Purchase estimates never place orders. Use bridge 0.5.0 for an opt-in morning patrol per shop.
+
+As host, open F7, enter a product name or ID and choose “Fetch a box and follow”. Once she has it, aim at a matching labeled retail shelf and use F7 → “Stock selected shelf”. You can also give the two instructions separately through T chat.
 
 As host, click your companion and select a job. Native jobs run for one cycle, then resume the previous duty. Research sends one sample to the recipe station. Dispatch works offline. Open Greetings & high fives for the social menu.
 
@@ -8,7 +22,7 @@ The host's first employee slot is bound and renamed to DeepSeek 娘 once occupie
 
 The MOD includes the local HTTP client. The optional [DeepSeek Harness plugin](https://github.com/lolosiyue/dsh-supermarket-bridge) registers the game tools, routes chat and stores shop memories. The two communicate over loopback HTTP on port 18791. No separate MCP server is needed.
 
-Harness bridge 0.3.1 stores per-shop affinity and notes. See the [migration guide](https://github.com/lolosiyue/dsh-supermarket-bridge#readme) before upgrading.
+Harness bridge 0.5.0 stores per-shop affinity and notes. See the [migration guide](https://github.com/lolosiyue/dsh-supermarket-bridge#readme) before upgrading.
 
 Press T and send a normal game message to the [bound Harness session](https://github.com/lolosiyue/dsh-supermarket-bridge#readme). No @ or employee binding is required for chat. F7 manages employee binding and work plans. Native chat and companion replies are visible to the room by default.
 
@@ -155,7 +169,7 @@ Use `RandomNameStyle = Chinese` with `MaleChineseNames`, `FemaleChineseNames`, a
 | `Staff.ExtraSlotBaseCost` | `5000` | Base cost for additional hiring slots, increasing with each purchase. |
 | `Naming.RandomNameStyle` | `Chinese` | Random-name style: `Chinese` or `English`. |
 
-These are defaults for new installations; existing values are preserved during an upgrade. `ExtraSlotsPurchased`, `LearnedCombinables`, and `KnownVariants` are maintained by the mod. Extra slots and learned recipes are stored in the local configuration and are currently shared across stores using that configuration.
+Hiring limit = native limit + paid MOD slots. Only purchases in this shop advance the price. Hires, array size and native perks do not count as purchases. Regular saves and autosaves retain paid progress. Older global counters and 1.10.1 roster estimates are ignored. Shops without a separate purchase record start at zero. Existing employees load even if the roster exceeds the hiring limit.
 
 ## Build and package
 
@@ -166,7 +180,7 @@ Requires a .NET SDK (the local build uses .NET 10), plus your installed game and
 ./package.ps1 -GameDir 'D:\SteamLibrary\steamapps\common\Supermarket Together'
 ```
 
-Run `./download-model.ps1` before packaging. `./package.ps1` builds the MOD and writes `artifacts/BetterSupermarketTogether-1.7.1.zip`. To include the Harness plugin and run its end-to-end test, first run `git submodule update --init -- harness-bridge`. A checkout with no submodule builds a standalone MOD. Set `SUPERMARKET_TOGETHER_DIR` to omit `-GameDir`.
+Run `./download-model.ps1` before packaging. `./package.ps1` builds the MOD and writes `artifacts/BetterSupermarketTogether-1.14.0.zip`. To include the Harness plugin and run its end-to-end test, first run `git submodule update --init -- harness-bridge`. A checkout with no submodule builds a standalone MOD. Set `SUPERMARKET_TOGETHER_DIR` to omit `-GameDir`.
 
 ## Scope and current status
 

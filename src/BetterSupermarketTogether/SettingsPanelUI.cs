@@ -46,7 +46,7 @@ internal static partial class SettingsPanelUI
 	{
 		get
 		{
-			if (VisitOpen) return true;
+			if (VisitOpen || QuickOpen) return true;
 			if (_panel != null)
 			{
 				return _panel.activeSelf;
@@ -69,6 +69,7 @@ internal static partial class SettingsPanelUI
 
 	public static void ResetForSceneChange()
 	{
+        CloseQuick();
         CloseVisit();
         _visit = null;
         CloseCompanion();
@@ -82,6 +83,12 @@ internal static partial class SettingsPanelUI
 		_scaledScreen = default;
 		_page1 = null;
 		_page2 = null;
+        ResetFloor();
+        ClosePlanner();
+        _marketPage = null;
+        _market = null;
+        _zoneCode = "F";
+        _marketFilter = MarketPlan.Filter.All;
 		_page3 = null;
 		if (_canvas != null)
 		{
@@ -165,6 +172,7 @@ internal static partial class SettingsPanelUI
 	public static void TogglePanel()
 	{
         if (!BetterSupermarketPlugin.IsHost) return;
+        if (QuickOpen) { CloseQuick(); return; }
         if (VisitOpen) { CloseVisit(); return; }
         CloseCompanion();
 		if (_panel == null)
@@ -274,6 +282,9 @@ internal static partial class SettingsPanelUI
 	private static void ShowPage(int page)
     {
         if (page != 4) CloseCompanion();
+        ShowMarket(page == 5);
+        ShowFloor(page == 6);
+        ShowPlanner(page == 7);
         if (_closeButton != null) _closeButton.transform.SetAsLastSibling();
         if (_page4 != null) _page4.SetActive(page == 4);
         if (_page1 != null) _page1.SetActive(page == 1);
@@ -305,7 +316,7 @@ internal static partial class SettingsPanelUI
         int pageCount = Math.Max(1, (employees.Count + 7) / 8);
         _employeePage = Math.Max(0, Math.Min(_employeePage, pageCount - 1));
         var employeeCount = NewText(_page3.transform, "", 15, new Vector2(90f, 245f), new Vector2(570f, 28f), TextAnchor.MiddleCenter);
-        LabelBindings.Add((employeeCount, () => ModText.Format("已僱用 {0} / 上限 {1}，第 {2} / {3} 頁", npc.numberOfHiredEmployees, npc.maxEmployees, _employeePage + 1, pageCount)));
+        LabelBindings.Add((employeeCount, () => ModText.Format("已僱用 {0} / 上限 {1}（原版 {2} + MOD {3}） · {4}/{5}", npc.numberOfHiredEmployees, npc.maxEmployees, StaffCapacity.NativeLimit(npc), StaffSlotSave.Purchased, _employeePage + 1, pageCount)));
         var nameStyle = AddButton(_page3.transform, "",
             new Vector2(-350f,245f), new Vector2(260f,34f), new Color(.25f,.35f,.55f), () =>
             {
@@ -445,10 +456,11 @@ internal static partial class SettingsPanelUI
 		// Shared close button, kept above every page (see ShowPage).
 		_closeButton = AddButton(_panel.transform, "X", new Vector2(470f, 292f), new Vector2(44f, 32f), new Color(0.6f, 0.2f, 0.2f), TogglePanel).gameObject;
 		NewText(_page1.transform, "Better Supermarket Together 設定", 20, new Vector2(-330f, 292f), new Vector2(300f, 30f), TextAnchor.MiddleLeft);
-		AddButton(_page1.transform, "第2頁：分類最低庫存", new Vector2(0f, 292f), new Vector2(240f, 32f), new Color(0.2f, 0.35f, 0.55f), () =>
+		AddButton(_page1.transform, "第2頁：分類最低庫存", new Vector2(-65f, 292f), new Vector2(200f, 32f), new Color(0.2f, 0.35f, 0.55f), () =>
 		{
 			ShowPage(2);
 		});
+		AddButton(_page1.transform, "賣場分區", new Vector2(121f, 292f), new Vector2(148f, 32f), new Color(.08f,.43f,.39f), () => ShowPage(5));
 		AddButton(_page1.transform, "員工改名", new Vector2(290f, 292f), new Vector2(160f, 32f), new Color(0.2f, 0.4f, 0.6f), () => ShowPage(3));
         NewText(_page1.transform, "F10 → 員工改名：可自行輸入或隨機改名", 13, new Vector2(-230f, -260f), new Vector2(500f, 28f), TextAnchor.MiddleCenter);
         Text productionStatus = NewText(_page1.transform, "", 13, new Vector2(0f, -290f), new Vector2(900f, 28f), TextAnchor.MiddleCenter);
@@ -497,11 +509,7 @@ internal static partial class SettingsPanelUI
 		}
 		GameObject gameObject3 = NewRect(_page1.transform, "row_staff", new Vector2(470f, 30f), new Vector2(-253f, -204f), new Color(1f, 0.85f, 0.4f, 0.1f));
 		Text staffText = NewText(gameObject3.transform, "", 14, new Vector2(-95f, 0f), new Vector2(300f, 30f), TextAnchor.MiddleLeft);
-		Func<string> staffLabel = () =>
-		{
-			string lastStaffPurchaseMessage = BetterSupermarketPlugin.Instance.LastStaffPurchaseMessage.ToString();
-			return (!string.IsNullOrEmpty(lastStaffPurchaseMessage)) ? lastStaffPurchaseMessage : ModText.Format("僱用上限 +1（${0}）［僅主機］", BetterSupermarketPlugin.Instance.ExtraSlotCost);
-		};
+		Func<string> staffLabel = () => BetterSupermarketPlugin.Instance.StaffSlotLabel();
 		AddButton(gameObject3.transform, "購買", new Vector2(195f, 0f), new Vector2(60f, 26f), new Color(0.25f, 0.5f, 0.3f), () =>
 		{
 			BetterSupermarketPlugin.Instance.PurchaseEmployeeSlotFromUi();

@@ -2,7 +2,7 @@
 // minimal host/array boundaries do not pretend to be a Unity gameplay test.
 public class NPC_Manager {
     public bool isServer,initialEmployeesSpawnIsFinished;
-    public int maxEmployees;
+    public int maxEmployees,numberOfHiredEmployees;
     public string[] hiredEmployeesData;
     public int[] priorityArray;
     public UnityEngine.GameObject[] employeesArray;
@@ -31,5 +31,5 @@ namespace BetterSupermarketTogether {
         internal static bool EnablePlugin => true;
         internal static TestLogger Log=new TestLogger();
     }
-    internal class TestLogger { internal void LogInfo(string message){} }
+    internal class TestLogger { internal void LogInfo(string message){} internal void LogWarning(string message){} }
 }

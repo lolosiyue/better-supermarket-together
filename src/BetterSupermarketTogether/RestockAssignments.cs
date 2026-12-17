@@ -97,6 +97,7 @@ internal static class RestockAssignments
     {
         shelves = new HashSet<int>();
         sources = new HashSet<long>();
+        if(!manufacturing)BetterSupermarketPlugin.Instance?.Companion?.WorkWorld.ReserveBox(requester,shelves,sources);
         if (manager == null || manager.employeeParentOBJ == null) return;
         foreach (Transform child in manager.employeeParentOBJ.transform)
         {

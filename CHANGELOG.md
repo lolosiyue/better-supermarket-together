@@ -1,5 +1,92 @@
 # Changelog
 
+## 1.14.0
+
+- Add the host store planner to F7 and Departments with new product, expansion, order and production reminders.
+- Survey labelled, flexible and crafted storage and map 378 product homes across the phased Plaza plan.
+- Account for outstanding online items, tray contents and recipe alternatives when proposing deliveries. Recheck each confirmed job.
+- Expose read-only planner lookup to Harness.
+
+## 1.13.0
+
+- Add a read-only Plaza survey with switchable expansion shading, 42 retail cells, 11 warehouse cells and four departments. Inspect door settings and current locks with pan, zoom and area shortcuts.
+- Preserve the existing shelf editor and other layouts. The overview has no purchase or door-control actions.
+
+## 1.12.0
+
+- Project navigation coverage and retail, crafted, storage and checkout locations onto a host floor plan.
+- Preview one automatic or manually selected matching shelf exchange at a time. Allow individual zero-stock label changes and a verified single-step undo while closed with no customers.
+- Keep Harness department inspection read-only.
+
+## 1.11.0
+
+- Add a host-only F10 department planner with 20 sales departments, separate production supplies, fixture counts, current labels, and compatible empty-row suggestions.
+- Identify departments on F6 retail shelves and offer read-only inspect_zones to Harness. No changes to purchases, stock thresholds, item labels, or unlocks.
+
+## 1.10.2
+
+- Count paid MOD slots independently of native hires, perks and saved array lengths. Display the native and paid portions separately.
+- Ignore the old estimated count and save confirmed purchases under a separate key. Preserve the existing employee roster.
+
+## 1.10.1
+
+- Save purchased employee slots with the active store, including autosaves. A new shop starts at its configured base cost.
+- Show the current store’s purchase count and next price in F10. Native capacity upgrades do not change that price.
+
+## 1.10.0
+
+- Track multi-step progress, step aside while following and show a frequently fetched SKU in F6.
+- Add area patrols, targeted repairs and cleanup, staffing advice and recent sales to buying estimates.
+- Add optional per-shop daily routines through bridge 0.5.0. A change of day no longer requests a fixed 28-person roster or store opening.
+- Add name and praise reactions, fatigue and service gestures and short visits after work.
+
+## 1.9.0
+
+- Added F6 context orders, Left Shift + F6 recall, two-way host handoffs, loose box pickup, waiting and floor deliveries.
+- Move labeled stock between shelves, clear shelves, deliver a list of up to 24 boxes and group partial boxes in storage.
+- Added short shelf patrols, opt-in alerts, sales summaries and purchasing suggestions. Bridge 0.4.0 can remember one morning route per shop.
+- Blend carrying and waiting poses over native movement, preserving the in-game grip targets.
+
+## 1.8.0
+
+- Fetch a single warehouse box by name or ID, follow the host and wait for a shelf selection via F7 or Harness chat.
+- Recheck stock and shelf identity on arrival. Stock matching rows on that shelf only and hand leftovers back to the game.
+
+## 1.7.8
+
+- Start a fresh game or shop at the current end of the Harness queue. Never replay earlier chat lines or tool calls. Use bridge 0.3.2 for immediate startup.
+
+## 1.7.7
+
+- Only wave after a full second at rest. Moving or busy staff smile instead, without saving a wave for later.
+- Stop the wave when work or navigation resumes. Give held items immediate priority.
+
+## 1.7.6
+
+- Smooth head and neck motion across task changes and brief breaks in eye contact.
+- Separate visual gestures from job availability. Allow light reactions while working and full poses during quiet breaks.
+- Add four direct gesture buttons to the companion's social menu.
+
+## 1.7.5
+
+- Coordinate torso, shoulders, face and skirt motion with companion gestures. Add small alternating ear flicks to idle moments.
+- Support the rice bowl with the left palm, curl the right fingers around the spoon and time three bites to the face. Adjust stretching and yawning wrists.
+
+## 1.7.4
+
+- Lower the fixed ingredient tray to 90 cm on the host's screen when the companion works at her assigned production machine. Restore the original surface when she leaves or the machine changes hands.
+- Keep carried trays, other employees, output spawns and navigation points unchanged.
+
+## 1.7.3
+
+- Keep the companion's idle head aligned with her upper body. Limit passive glances and ease back to centre as the player moves to the side.
+- Preserve intentional gestures during visits and clear the previous employee's gaze on rebind.
+
+## 1.7.2
+
+- Animate open-palm waves and a closing high five on the companion model. The wrist tracks the viewer, with a short reach and recoil on contact.
+- Keep the player's camera and hands unchanged. Pickups immediately return control of the arms to the employee animation.
+
 ## 1.7.1
 
 - Put job buttons on the first page when the host clicks the companion. Assign a native cycle, deliver a research sample, rest, follow or return to work directly in game.

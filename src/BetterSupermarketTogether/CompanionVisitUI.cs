@@ -34,6 +34,7 @@ internal static partial class SettingsPanelUI
     private static GameObject _visit, _visitWork, _visitSocial;
     private static Text _visitName, _visitHint, _visitThirdText;
     private static Button _visitWave, _visitThanks, _visitThird;
+    private static Button _ear, _stretch, _skirt, _yawn, _wipe, _shoulder;
     private static NPC_Info _visitor;
     private static int _visitFrame;
     internal static bool VisitOpen => _visit != null && _visit.activeSelf;
@@ -75,7 +76,15 @@ internal static partial class SettingsPanelUI
             _visitHint.text = Companion.DispatchHint;
             return;
         }
-        _visitHint.text = Companion.VisitHint;
+        bool ears=Companion.CanShowPose(CompanionMotionMath.EarFlick);
+        bool body=ears && Companion.CanShowPose(0);
+        _visitHint.text = ears && !body ? ModText.Get("等她停下並空出雙手，就能做全身動作。") : Companion.VisitHint;
+        SetButtonEnabled(_ear,ears);
+        SetButtonEnabled(_stretch,body);
+        SetButtonEnabled(_skirt,body);
+        SetButtonEnabled(_yawn,body);
+        SetButtonEnabled(_wipe,body);
+        SetButtonEnabled(_shoulder,body);
         _visitThirdText.text = Companion.VisitChoice;
         bool ready = Companion.VisitReady && Time.frameCount > _visitFrame;
         SetButtonEnabled(_visitWave, ready);
@@ -89,6 +98,12 @@ internal static partial class SettingsPanelUI
         var employee = _visitor;
         CloseVisit();
         if (Companion != null && Companion.CanVisit(employee)) Companion.Visit(action);
+    }
+
+    private static void ChoosePose(int kind)
+    {
+        if(!VisitOpen || !_visitSocial.activeSelf || Time.frameCount==_visitFrame || Companion==null)return;
+        if(Companion.ShowPose(_visitor,kind))CloseVisit();
     }
 
     private static void ChooseWork(string job)
@@ -146,12 +161,19 @@ internal static partial class SettingsPanelUI
 
         _visitSocial = NewStretch(root, "Social");
         var social = _visitSocial.transform;
-        _visitWave = AddButton(social,"揮揮手",new Vector2(-153,27),new Vector2(294,54),teal,()=>ChooseVisit("wave"));
-        _visitThanks = AddButton(social,"辛苦了",new Vector2(153,27),new Vector2(294,54),teal,()=>ChooseVisit("thanks"));
-        _visitThird = AddButton(social,"",new Vector2(0,-40),new Vector2(600,54),
+        _visitWave = AddButton(social,"揮揮手",new Vector2(-153,42),new Vector2(294,44),teal,()=>ChooseVisit("wave"));
+        _visitThanks = AddButton(social,"辛苦了",new Vector2(153,42),new Vector2(294,44),teal,()=>ChooseVisit("thanks"));
+        _visitThird = AddButton(social,"",new Vector2(0,-10),new Vector2(600,44),
             gold,()=>ChooseVisit(Companion.AfterClosing ? "highfive" : "promise"));
         _visitThirdText = NewText(_visitThird.transform,"",16,Vector2.zero,new Vector2(550,40),TextAnchor.MiddleCenter);
-        AddButton(social,"返回派工",new Vector2(0,-110),new Vector2(600,44),blue,()=>ShowSocial(false));
+        var small=new Vector2(144,44);
+        _ear=AddButton(social,"動動耳朵",new Vector2(-228,-62),small,teal,()=>ChoosePose(CompanionMotionMath.EarFlick));
+        _stretch=AddButton(social,"伸懶腰",new Vector2(-76,-62),small,teal,()=>ChoosePose(0));
+        _skirt=AddButton(social,"整理裙擺",new Vector2(76,-62),small,teal,()=>ChoosePose(2));
+        _yawn=AddButton(social,"打哈欠",new Vector2(228,-62),small,teal,()=>ChoosePose(8));
+        _wipe=AddButton(social,"擦擦汗",new Vector2(-204,-114),size,teal,()=>ChoosePose(CompanionMotionMath.Wipe));
+        _shoulder=AddButton(social,"揉揉肩",new Vector2(0,-114),size,teal,()=>ChoosePose(CompanionMotionMath.RubShoulder));
+        AddButton(social,"返回派工",new Vector2(204,-114),size,blue,()=>ShowSocial(false));
         _visit.SetActive(false);
     }
 }

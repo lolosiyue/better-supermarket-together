@@ -17,6 +17,7 @@ internal static class ProductionLifecycle
     }
     private sealed class Collector
     {
+        internal int Generation;
         internal ManufacturingProduction Table;
         internal GameData Game;
         internal string Recipe;
@@ -101,6 +102,16 @@ internal static class ProductionLifecycle
         return state.Product == product && state.Recipe == recipe;
     }
 
+    // Observe only. Looking up the companion for rendering must never create,
+    // cancel or transfer an employee's actual production job.
+    internal static ManufacturingProduction AssignedTable(NPC_Info employee)
+    {
+        if (employee == null || !Collectors.TryGetValue(employee,out var job) || job.Game != GameData.Instance)
+            return null;
+        return job.Table != null && Tables.TryGetValue(job.Table,out var state) && state.Generation == job.Generation
+            ? job.Table : null;
+    }
+
     internal static bool ValidateCollector(NPC_Manager manager, NPC_Info employee, out ManufacturingProduction table)
     {
         table = null;
@@ -120,7 +131,9 @@ internal static class ProductionLifecycle
         table = manager.manufacturingProducersList[index].GetComponent<ManufacturingProduction>();
         string head = Head(table);
         if (head == null) return false;
-        Collectors.Add(employee, new Collector { Table = table, Game = GameData.Instance, Recipe = head, Position = employee.transform.position });
+        CompanionTrayHeight.Reassigned(table);
+        var generation = Tables.GetValue(table, _ => new TableState()).Generation;
+        Collectors.Add(employee, new Collector { Generation = generation, Table = table, Game = GameData.Instance, Recipe = head, Position = employee.transform.position });
         return true;
     }
 
@@ -165,7 +178,10 @@ internal static class ProductionLifecycle
         {
             var employee = child.GetComponent<NPC_Info>();
             if (employee != null && Collectors.TryGetValue(employee, out var collector) && collector.Table == table)
+            {
+                if (AssignedTable(employee) == table) CompanionTrayHeight.Delivered(employee,table);
                 Collectors.Remove(employee); // These ingredients now belong to the accepted production batch.
+            }
         }
     }
 
@@ -194,12 +210,13 @@ internal static class ProductionLifecycle
     internal static void Assign(ManufacturingProduction table, NPC_Info employee)
     {
         if (!BetterSupermarketPlugin.EnablePlugin || !table.isServer) return;
+        CompanionTrayHeight.Reassigned(table);
         var state = Tables.GetValue(table, _ => new TableState());
         int generation = ++state.Generation;
         CancelCollector(employee, resetEmployee: false);
         string recipe = Head(table);
         if (recipe != null)
-            Collectors.Add(employee, new Collector { Table = table, Game = GameData.Instance, Recipe = recipe, Position = employee.transform.position });
+            Collectors.Add(employee, new Collector { Generation = generation, Table = table, Game = GameData.Instance, Recipe = recipe, Position = employee.transform.position });
         table.assignedToEmployee = true;
         table.StartCoroutine(WatchOwner(table, employee, generation));
     }

@@ -114,7 +114,36 @@ internal static class WarehouseConsolidator
 		}
 	}
 
-	public static void Run(NPC_Manager npc, int maxMoves)
+    // Only explicit companion tidying combines partial boxes. Skip all in-flight slots.
+    private static int MergePartials(int product,List<int[]> slots,Data_Container[] racks,HashSet<long> reserved,
+        HashSet<int> busy,int limit)
+    {
+        int size=CompanionWorkWorld.BoxSize(product);
+        if(size<=1 || limit<=0)return 0;
+        var partials=slots.FindAll(x=>x[2]>0 && x[2]<size && !busy.Contains(x[0]) &&
+            !reserved.Contains(SmarterRestockerTaskPatch.SlotKey(x[0],x[1])) && racks[x[0]]!=null && racks[x[0]].isServer);
+        partials.Sort((a,b)=>b[2].CompareTo(a[2]));
+        int first=0,last=partials.Count-1,moves=0;
+        while(first<last && moves<limit)
+        {
+            var dst=partials[first];var src=partials[last];
+            var a=racks[src[0]];var b=racks[dst[0]];
+            int amount=CompanionRunPolicy.Merge(src[2],dst[2],size);
+            if(amount<=0 || a.productInfoArray[src[1]]!=product || b.productInfoArray[dst[1]]!=product ||
+               a.productInfoArray[src[1]+1]!=src[2] || b.productInfoArray[dst[1]+1]!=dst[2])break;
+            int left=src[2]-amount;
+            a.EmployeeUpdateArrayValuesStorage(src[1],left==0 && a.transform.Find("CanvasSigns")==null?-1:product,left==0?-1:left);
+            b.EmployeeUpdateArrayValuesStorage(dst[1],product,dst[2]+amount);
+            src[2]=left;dst[2]+=amount;moves++;
+            reserved.Add(SmarterRestockerTaskPatch.SlotKey(src[0],src[1]));
+            reserved.Add(SmarterRestockerTaskPatch.SlotKey(dst[0],dst[1]));
+            if(dst[2]==size)first++;
+            if(left==0)last--;
+        }
+        return moves;
+    }
+
+	public static void Run(NPC_Manager npc, int maxMoves,bool merge=false)
 	{
         if (!BetterSupermarketPlugin.EnablePlugin) return;
 		if (npc.storageOBJ == null || npc.employeeParentOBJ == null)
@@ -128,6 +157,7 @@ internal static class WarehouseConsolidator
 			return;
 		}
 		HashSet<long> hashSet = new HashSet<long>();
+        BetterSupermarketPlugin.Instance?.Companion?.WorkWorld.ReserveBox(null,new HashSet<int>(),hashSet);
 		HashSet<int> hashSet2 = new HashSet<int>();
 		Transform transform2 = npc.employeeParentOBJ.transform;
 		for (int i = 0; i < transform2.childCount; i++)
@@ -196,6 +226,8 @@ internal static class WarehouseConsolidator
 			}
 			int key = item.Key;
 			List<int[]> value2 = item.Value;
+            if(merge)
+                num3+=MergePartials(key,value2,array,hashSet,hashSet2,maxMoves-num3);
 			int num4 = -1;
 			int num5 = 0;
 			float num6 = float.MaxValue;
