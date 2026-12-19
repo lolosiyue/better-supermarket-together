@@ -51,7 +51,7 @@ internal sealed class CompanionCarry
     internal static ModText.Message Select(NPC_Info employee,int product,out CompanionCarry job)
     {
         job=null;
-        if(Manager==null || !Manager.isServer || Manager.storageOBJ==null)return "指定目標沒有可用倉庫庫存。";
+        if(employee==null || employee.employeeDismissed || product<0 || Manager==null || !Manager.isServer || Manager.storageOBJ==null)return "指定目標沒有可用倉庫庫存。";
         var route=new EmployeeNavigation(employee.gameObject);
         RestockAssignments.Collect(Manager,employee.gameObject,false,out _,out var reserved);
         int best=0;
@@ -60,7 +60,7 @@ internal sealed class CompanionCarry
         {
             var container=rack.GetComponent<Data_Container>();
             var slots=container?.productInfoArray;
-            if(slots==null || !container.isServer || container.standSpot==null)continue;
+            if(slots==null || slots.Length%2!=0 || !container.isServer || container.isBroken || container.standSpot==null)continue;
             var at=container.standSpot.position;
             float distance=Vector3.SqrMagnitude(at-employee.transform.position);
             for(int p=0;p+1<slots.Length;p+=2)
@@ -86,8 +86,8 @@ internal sealed class CompanionCarry
     private int Row(Data_Container target,out int room)
     {
         room=0;
-        if(target==null || !target.isServer || Manager.shelvesOBJ==null || target.transform.parent!=Manager.shelvesOBJ.transform ||
-            target.standSpot==null || target.productInfoArray==null)return -1;
+        if(target==null || target.isBroken || !target.isServer || Manager==null || Manager.shelvesOBJ==null || target.transform.parent!=Manager.shelvesOBJ.transform ||
+            target.standSpot==null || target.productInfoArray==null || target.productInfoArray.Length%2!=0)return -1;
         var rows=target.productInfoArray;
         for(int i=0;i+1<rows.Length;i+=2)
         {
@@ -132,10 +132,10 @@ internal sealed class CompanionCarry
     private CompanionProgress Pickup(NPC_Info employee,out ModText.Message detail)
     {
         detail="貨箱已變動或無法到達，請重新取箱。";
-        if(employee.equippedItem!=0 || _source==null || !_source.isServer || Manager.storageOBJ==null ||
+        if(employee.equippedItem!=0 || _source==null || _source.isBroken || !_source.isServer || Manager.storageOBJ==null ||
            _source.transform.parent!=Manager.storageOBJ.transform || _source.standSpot==null)return CompanionProgress.Failed;
         var slots=_source.productInfoArray;
-        if(slots==null || _pair+1>=slots.Length || slots[_pair]!=Product || slots[_pair+1]<=0)return CompanionProgress.Failed;
+        if(slots==null || slots.Length%2!=0 || _pair+1>=slots.Length || slots[_pair]!=Product || slots[_pair+1]<=0)return CompanionProgress.Failed;
         if(!Approach(new EmployeeNavigation(employee.gameObject),_source.standSpot.position,out bool failed))
         {
             if(failed)return CompanionProgress.Failed;
@@ -182,7 +182,7 @@ internal sealed class CompanionCarry
 
     internal CompanionProgress Poll(NPC_Info employee,Func<bool> follow,out ModText.Message detail)
     {
-        if(Manager==null || !Manager.isServer){detail="員工目前不可用。";return CompanionProgress.Failed;}
+        if(employee==null || employee.employeeDismissed || Manager==null || !Manager.isServer){detail="員工目前不可用。";return CompanionProgress.Failed;}
         if(!Picked)return Pickup(employee,out detail);
         if(employee.equippedItem!=1 || employee.boxProductID!=Product || employee.boxNumberOfProducts<=0)
         {detail="手上的貨箱已變動，已停止送貨。";return CompanionProgress.Failed;}
@@ -195,18 +195,24 @@ internal sealed class CompanionCarry
                 if(Time.time>=_nextItem)
                 {
                     int count=Math.Min(Math.Min(room,employee.boxNumberOfProducts),Math.Max(1,employee.restockerLevel));
-                    int before=_target.productInfoArray[row+1];
+                    int before=_target.productInfoArray[row+1], moved;
                     try { _target.EmployeeAddsItemToRow(row,count); }
                     finally
                     {
-                        int moved=Math.Max(0,Math.Min(count,_target.productInfoArray[row+1]-before));
+                        moved=Math.Max(0,Math.Min(count,_target.productInfoArray[row+1]-before));
                         employee.NetworkboxNumberOfProducts=employee.boxNumberOfProducts-moved;
                         _placed+=moved;
                     }
-                    employee.restockerExperience+=employee.restockerValue;
-                    _nextItem=Time.time+Manager.employeeItemPlaceWait;
-                    _deadline=Time.time+180;
-                    if(employee.boxNumberOfProducts==0 || Row(_target,out _)<0)return Finish(employee,out detail);
+                    // Count progress only after observing an actual transfer.
+                    // Leave a refused box in hand for a different destination.
+                    if(moved==0)failed=true;
+                    else
+                    {
+                        employee.restockerExperience+=employee.restockerValue;
+                        _nextItem=Time.time+Manager.employeeItemPlaceWait;
+                        _deadline=Time.time+180;
+                        if(employee.boxNumberOfProducts==0 || Row(_target,out _)<0)return Finish(employee,out detail);
+                    }
                 }
             }
             if(!failed)

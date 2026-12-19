@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.15.3
+
+- Check shelf quantities against native row capacity before allocating one task per box. Preserve actual removal counts if a rack breaks during pickup.
+- Skip broken racks, incomplete slot pairs and dismissed workers during deliveries. Count experience and extend placement time only when stock actually moves.
+- Reject incomplete delivery lists as a whole and use 64-bit arithmetic for procurement shortages.
+- Require a valid store clock and native closure at or after 22:30 for Harness day changes. Keep UTF-16 pairs intact when shortening names and chat.
+- Exercise preset sizes, malformed staff data, stock extremes, stale shelf previews, rollback and interrupted deliveries. Report test failures on stderr with a nonzero exit code.
+
+## 1.15.2
+
+- Prune destroyed shelf references, keep live shelf numbers stable, and release orphaned avatar resources and UI references.
+- Reuse native navigation paths per employee and reduce repeated allocations from employee parsing, model path creation and the status overlay.
+- Add periodic host memory counters and include them in F11 diagnostics without triggering garbage collection.
+
+## 1.15.1
+
+- Fix the employee panel preview when a shared priority preset contains more entries than the current store's roster. Preserve native save, load and role assignment behavior.
+- Add an offline compatibility test against the installed game and Harmony assemblies. Run dotnet run --project tests/PriorityLayoutTests -c Release with SUPERMARKET_TOGETHER_DIR set.
+
+## 1.15.0
+
+- Group individual retail rows by product department across compatible racks. Preserve quantities, labels, and fixture positions.
+- Preview all affected rows and remaining mixed racks, validate on the host and support undo. Keep whole-rack swaps separate.
+- Include bridge 0.6.1 with Traditional Chinese product names and conversion of game-bound replies.
+
 ## 1.14.0
 
 - Add the host store planner to F7 and Departments with new product, expansion, order and production reminders.

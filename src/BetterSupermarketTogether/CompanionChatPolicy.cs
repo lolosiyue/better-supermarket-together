@@ -85,5 +85,5 @@ internal static class CompanionChatPolicy
         return first ? seconds * .4f : seconds;
     }
 
-    private static string Trim(string chunk) => chunk.Length > ChunkLength - 1 ? chunk.Substring(0, ChunkLength - 1) + "…" : chunk + "…";
+    private static string Trim(string chunk) => CompanionProtocol.Limit(chunk,ChunkLength-1)+"…";
 }

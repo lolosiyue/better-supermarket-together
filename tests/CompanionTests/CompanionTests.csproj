@@ -8,6 +8,8 @@
     <Compile Include="../../src/BetterSupermarketTogether/PlannerMap.cs" Link="PlannerMap.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/PlannerDemand.cs" Link="PlannerDemand.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/PlazaLayout.cs" Link="PlazaLayout.cs" />
+    <Compile Include="../../src/BetterSupermarketTogether/CompanionRuntimeCache.cs" Link="CompanionRuntimeCache.cs" />
+    <Compile Include="../../src/BetterSupermarketTogether/RowGrouping.cs" Link="RowGrouping.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/ShelfLayout.cs" Link="ShelfLayout.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/MarketCatalog.cs" Link="MarketCatalog.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/MarketPlan.cs" Link="MarketPlan.cs" />

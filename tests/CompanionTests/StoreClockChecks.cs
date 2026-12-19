@@ -20,6 +20,7 @@ internal sealed class GameData
     internal float Factor { get; private set; } = 50f;
     internal void CmdOpenSupermarket() => OpenRequests++;
     internal void CmdEndDayFromButton() => DayRequests++;
+    internal void SetBoundaryClock(float value) => timeOfDay=value;
     internal void AcceptOpen() { isSupermarketOpen = true; Factor = 1; }
 
     // Relevant FixedUpdate and WorkingDayControl branches from the installed game.

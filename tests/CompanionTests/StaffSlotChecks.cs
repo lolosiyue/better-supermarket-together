@@ -100,6 +100,18 @@ internal static class StaffSlotChecks
             native.maxEmployees+=3;
             StaffCapacity.Apply(native,0);
             check(native.maxEmployees==15 && StaffSlotSave.Price(5000)==5000,"native perks alone never affect the first price");
+            FileFor(b).Save(StaffSlotSave.Key,99);
+            check(StaffSlotSave.Bind(Open(b,18)) && StaffSlotSave.Purchased==99,"tier 99 loaded");
+            GameData.Instance.gameFunds=9999999;
+            check(!StaffSlotSave.Buy(100000,out _) && GameData.Instance.gameFunds==9999999 && StaffSlotSave.Purchased==99,
+                "one dollar short at maximum configured cost");
+            GameData.Instance.gameFunds=10000000;
+            check(StaffSlotSave.Buy(100000,out int lastPrice) && lastPrice==10000000 && GameData.Instance.gameFunds==0 &&
+                  StaffSlotSave.Purchased==100,"exact final payment reaches 100");
+            GameData.Instance.gameFunds=20000000;
+            check(!StaffSlotSave.Buy(100000,out _) && GameData.Instance.gameFunds==20000000,"no duplicate debit beyond cap");
+            FileFor(b).Save(StaffSlotSave.Key,101);
+            check(!StaffSlotSave.Bind(Open(b,4)) && !StaffSlotSave.Buy(100,out _),"invalid 101 receipt never authorizes purchase");
             FileFor(b).Save(StaffSlotSave.Key,100);
             check(StaffSlotSave.Bind(Open(b,4)) && !StaffSlotSave.Buy(5000,out _) && GameData.Instance.gameFunds==100000,"100-slot cap blocks charging");
             FileFor(b).Save(StaffSlotSave.Key,-2);

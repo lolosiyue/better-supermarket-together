@@ -71,8 +71,11 @@ Check(joiningEmployeeManager.hiredEmployeesData.Length==28,"active host retains 
 StaffSlotChecks.Run(Check);
 MarketChecks.Run(Check);
 ShelfLayoutChecks.Run(Check);
+RowGroupingChecks.Run(Check);
+RetentionChecks.Run(Check);
 PlazaChecks.Run(Check);
 PlannerChecks.Run(Check);
+BoundaryChecks.Run(Check);
 if (args.Contains("--staff-only")) { Console.WriteLine($"Staff load regression passed ({checks} checks). No game save was modified."); return 0; }
 foreach (string role in CompanionProtocol.Roles) Check(CompanionProtocol.ValidateCall(Call("assign_work","{\"role\":\""+role+"\"}"),out _,out _),"native job " + role);
 foreach (var bad in new[] { Call("execute_code","{}"), Call("assign_work","{\"role\":\"delete_save\"}"), Call("assign_work","{\"role\":2}"), Call("assign_work","{\"role\":\"restock\",\"employee\":2}"), Call("assign_work","{"), Call("remember","{\"fact\":\"\"}"), Call("forget_memory","{\"number\":0}"), Call("forget_memory","{\"number\":1.5}"), Call("remember","{\"fact\":\""+new string('a',201)+"\"}") })

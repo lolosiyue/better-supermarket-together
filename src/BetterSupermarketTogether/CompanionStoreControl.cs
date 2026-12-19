@@ -14,12 +14,13 @@ internal static class CompanionStoreControl
         return h.ToString("00") + ":" + m.ToString("00");
     }
 
-    private static bool CanEnd(GameData d) => d != null && d.timeOfDay > 22f && !d.isSupermarketOpen;
+    private static bool CanEnd(GameData d) => d != null && d.timeOfDay >= 22.5f && d.timeOfDay < 24f && !d.isSupermarketOpen;
 
     internal static string Run(string action)
     {
         var d = Data;
         if (d == null) return "商店還沒載入。";
+        if (!(d.timeOfDay >= 0f && d.timeOfDay < 24f)) return "商店時間尚未同步，請稍後再試。";
         if (action == "status")
         {
             return "第 " + d.gameDay + " 天 " + Clock(d.timeOfDay) + "，" +
@@ -37,8 +38,7 @@ internal static class CompanionStoreControl
         }
         if (action == "next_day")
         {
-            if (d.timeOfDay <= 22f) return "現在 " + Clock(d.timeOfDay) + "，要等 22:00 後才能下一天。";
-            if (d.isSupermarketOpen) return "店還在營業，請等原版遊戲於 22:30 自動打烊。";
+            if (!CanEnd(d)) return "現在 " + Clock(d.timeOfDay) + "，請等原版遊戲於 22:30 自動打烊後再換日。";
             d.CmdEndDayFromButton();
             return "已送出下一天，遊戲正在結算換日。";
         }

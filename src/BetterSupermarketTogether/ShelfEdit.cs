@@ -8,7 +8,7 @@ namespace BetterSupermarketTogether;
 
 // Only ordinary sales racks from this loaded shop are eligible. Never persist object
 // references, rack IDs, preview commands or undo records across shop sessions.
-internal sealed class ShelfEdit
+internal sealed partial class ShelfEdit
 {
     private const BindingFlags Private=BindingFlags.NonPublic|BindingFlags.Instance;
     private static readonly MethodInfo Move=typeof(NetworkSpawner).GetMethod(
@@ -128,6 +128,7 @@ internal sealed class ShelfEdit
         foreach(var builder in UnityEngine.Object.FindObjectsByType<Builder_Main>(FindObjectsSortMode.None))
             if(Moving.GetValue(builder) is GameObject moving && moving!=null) return false;
         var busy=Reserved(_npc);
+        if(Group!=null)return CanGroup(busy);
         if(!A.Safe(_npc,busy)) return false;
         if(B!=null) return Move!=null && B.Safe(_npc,busy) && SameModel(A,B);
         if(!A.Rack.Valid) return false;
@@ -138,6 +139,7 @@ internal sealed class ShelfEdit
 
     private bool Matches(bool applied)
     {
+        if(Group!=null)return GroupMatches(applied);
         if(B!=null)
             return A.At(applied?B:A) && B.At(applied?A:B) &&
                 A.Rack.Pairs.SequenceEqual(A.Shelf.productInfoArray) && B.Rack.Pairs.SequenceEqual(B.Shelf.productInfoArray);
@@ -153,6 +155,7 @@ internal sealed class ShelfEdit
 
     private void Write(bool applied)
     {
+        if(Group!=null){WriteGroup(applied);return;}
         // The game's server handlers also broadcast their normal RPCs. Both moves
         // run synchronously in this frame, before AI, physics or saving can tick.
         if(B!=null)

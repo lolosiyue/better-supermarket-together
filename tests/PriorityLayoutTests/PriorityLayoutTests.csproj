@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net472</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <GameDir Condition="'$(GameDir)' == ''">$(SUPERMARKET_TOGETHER_DIR)</GameDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../BetterSupermarketTogether.csproj" />
+    <Reference Include="0Harmony" HintPath="$(GameDir)/BepInEx/core/0Harmony.dll" />
+    <Reference Include="Assembly-CSharp" HintPath="$(GameDir)/Supermarket Together_Data/Managed/Assembly-CSharp.dll" />
+  </ItemGroup>
+</Project>

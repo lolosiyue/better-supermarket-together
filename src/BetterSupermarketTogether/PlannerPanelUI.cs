@@ -63,8 +63,9 @@ internal static partial class SettingsPanelUI
         private void Draw()
         {
             foreach(Transform obj in _page.transform){obj.gameObject.SetActive(false);UnityEngine.Object.Destroy(obj.gameObject);}
-            Label(Companion.SpeakerName+"  /  "+T("賣場規劃師","Store planner"),-248,290,462,20,34,true);
+            Label(Companion.SpeakerName+"  /  "+T("賣場規劃師","Store planner"),-312,290,333,19,34,true);
             Button(T("重新掃描","Refresh"),65,290,125,_blue,()=>Scan());
+            Button(T("整理混架","Group rows"),-70,290,125,_teal,()=>{ShowPage(6);_floor?.GroupRows();});
             Button(T("地形圖","Floor plan"),205,290,125,_blue,()=>ShowPage(6));
             Button(T("返回分區","Departments"),353,290,142,_blue,()=>ShowPage(5));
             if(_pending!=null)

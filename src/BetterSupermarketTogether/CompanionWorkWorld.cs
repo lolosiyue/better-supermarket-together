@@ -18,7 +18,7 @@ internal sealed partial class CompanionWorkWorld : ICompanionWorkWorld
         internal int Pair, Product;
         internal CompanionRestockQuota Quota;
     }
-    private readonly Dictionary<Data_Container,string> _ids = new Dictionary<Data_Container,string>();
+    private readonly ShelfRegistry<Data_Container> _shelves = new ShelfRegistry<Data_Container>();
     private readonly List<Goal> _goals = new List<Goal>();
     private NPC_Info _employee;
     private int? _originalRole;
@@ -54,7 +54,7 @@ internal sealed partial class CompanionWorkWorld : ICompanionWorkWorld
                 shelves.Add(_order.Target.transform.GetSiblingIndex());
         }
     }
-    private int _nextId=1, _expectedRole, _followPreviousRole;
+    private int _expectedRole, _followPreviousRole;
     private bool _handoff, _following, _oldStopped, _externalOverride;
     private bool _externalEvent;
     internal bool ChangingNativeRole { get; private set; }
@@ -98,12 +98,18 @@ internal sealed partial class CompanionWorkWorld : ICompanionWorkWorld
                 _employee.playingCoroutine && known,wait);
         }
     }
-    private string Id(Data_Container shelf)
+    private string Id(Data_Container shelf)=>_shelves.Id(shelf);
+    private Data_Container Find(string id)
     {
-        if (!_ids.TryGetValue(shelf,out string id)) { id="S"+_nextId++;_ids.Add(shelf,id); }
-        return id;
+        var shelf=_shelves.Find(id);
+        return shelf!=null && shelf.transform.parent==Shelves ? shelf : null;
     }
-    private Data_Container Find(string id) => _ids.FirstOrDefault(x=>x.Value==id && x.Key!=null && x.Key.transform.parent==Shelves).Key;
+    internal int ShelfCount=>_shelves.Count;
+    internal void PruneShelves()
+    {
+        // Unity's overloaded == null includes destroyed native objects.
+        if(_shelves.Prune(s=>s==null)>0 && _shelves.Find(SelectedShelf)==null)SelectedShelf=null;
+    }
     private static string Name(int product)
     {
         string name=LocalizationManager.instance?.GetLocalizationString("product"+product);
@@ -505,7 +511,7 @@ internal sealed partial class CompanionWorkWorld : ICompanionWorkWorld
         var goal=_goals.FirstOrDefault(x=>x.Shelf==shelf && x.Pair==pair);
         if(goal!=null) {goal.Quota.Add(quantity);_lastProgress=Time.time;}
     }
-    internal void ClearTargets() { _ids.Clear();_nextId=1;SelectedShelf=null; }
+    internal void ClearTargets() { _shelves.Reset();SelectedShelf=null; }
 }
 
 [HarmonyPatch(typeof(NPC_Manager),"UserCode_CmdChangeEmployeePriority__Int32__Int32")]

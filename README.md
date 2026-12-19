@@ -1,6 +1,18 @@
 # Better Supermarket Together
 
-**1.14.0｜賣場規劃師、倉庫架位與部門備貨**
+**1.15.3｜搬貨與換日**
+
+同伴會跳過損壞或資料不完整的貨架。上架失敗時，未放完的商品會留在手上，可另選貨架。只有成功放貨才會增加補貨經驗。透過 Harness 換日須等到 22:30 且遊戲已打烊。
+
+**長時間遊玩與記憶體診斷**
+
+移除貨架後會清理對應的暫存編號，其餘貨架保持原編號。員工尋路重用暫存空間，同伴離場時釋放外觀資源。
+
+房主載入商店約 30 秒後，MOD 每 5 分鐘在 BepInEx/LogOutput.log 寫一筆 MemoryMiB。按 F11 可立即記錄。private 是整個遊戲程序的私人記憶體，managed 是受管理物件用量估計值，兩者都含遊戲與其他插件。Unity 保留空間和實際使用量會重疊，請勿相加。無法取得的值顯示 n/a。比較同一商店、相近客流及垃圾回收後的趨勢。shelfIds 是已登記的架號數，avatarResources 是同伴外觀追蹤的資源數，inbox 和 requests 是橋接等待數。
+
+共用員工職責預設比目前商店的員工資料長時，優先順序介面會跳過多出的欄位。原有預設可繼續給較大的商店使用，不需刪除或重存。
+
+按 **F7 → 賣場規劃師 → 整理混架** 或 **F10 → 賣場分區 → 地形圖與調整 → 自動整理混架**。商品、件數、標籤一起按列調整，架體留在原位。查看各頁預覽，閉店且顧客離場後再確認全部變更。空間有限時會把同類商品排成相鄰列。按「撤銷上一步」可預覽復原，架上內容須維持不變。
 
 房主按 **F7 → 賣場規劃師** 或 **F10 → 賣場分區 → 賣場規劃師**。可查有標籤及無標籤架、分期倉位、網購訂單、生產缺料與商品分區。同伴空閒時可在遊戲聊天提醒新品、擴建及需求增加。選擇工作再確認，才會執行一次補貨、移貨或部門工作。規劃師不代購、不搬架、不改標籤。[賣場規劃師用法](docs/DEEPSEEK-COMPANION.md#賣場規劃師)。
 
@@ -180,7 +192,7 @@ NeutralEnglishNames = Alex Morgan,Taylor Reed,Jordan Parker
 ./package.ps1 -GameDir 'D:\SteamLibrary\steamapps\common\Supermarket Together'
 ```
 
-打包前先執行 `./download-model.ps1` 取得已核對雜湊的模型。`./package.ps1` 會編譯 MOD 並產生 `artifacts/BetterSupermarketTogether-1.14.0.zip`。若要一併打包 Harness 插件及執行跨倉庫連線測試，請先執行 `git submodule update --init -- harness-bridge`。未下載子模組時只打包 MOD。設定 `SUPERMARKET_TOGETHER_DIR` 後可省略 `-GameDir`。
+打包前先執行 `./download-model.ps1` 取得已核對雜湊的模型。`./package.ps1` 會編譯 MOD 並產生 `artifacts/BetterSupermarketTogether-1.15.3.zip`。若要一併打包 Harness 插件及執行跨倉庫連線測試，請先執行 `git submodule update --init -- harness-bridge`。未下載子模組時只打包 MOD。設定 `SUPERMARKET_TOGETHER_DIR` 後可省略 `-GameDir`。
 
 ## 使用範圍與目前狀態
 

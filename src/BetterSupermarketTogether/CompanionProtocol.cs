@@ -20,7 +20,13 @@ internal static class CompanionProtocol
 {
     internal static readonly string[] Roles = { "rest", "checkout", "restock", "storage", "security", "repair", "orders", "production" };
     internal static readonly string[] RoleLabels = { "休息", "收銀", "補貨", "入倉", "保安／拾回掉落商品", "維修", "網購包裝", "生產" };
-    internal static string Limit(string value, int length) => (value ?? "").Length <= length ? value ?? "" : value.Substring(0, length);
+    internal static string Limit(string value, int length)
+    {
+        if(string.IsNullOrEmpty(value) || length<=0)return "";
+        if(value.Length<=length)return value;
+        if(char.IsHighSurrogate(value[length-1]))length--;
+        return value.Substring(0,length);
+    }
 
     internal static JArray Tools() => JArray.Parse(@"[
       {'type':'function','function':{'name':'assign_work','description':'Assign the bound employee one native work cycle, then restore their original role after safe handoff. Rest uses a finite 120-second duration. For product/shelf targets or sequences use set_plan.','parameters':{'type':'object','properties':{'role':{'type':'string','enum':['rest','checkout','restock','storage','security','repair','orders','production']}},'required':['role'],'additionalProperties':false}}},

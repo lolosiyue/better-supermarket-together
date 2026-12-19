@@ -1,6 +1,8 @@
 using BetterSupermarketTogether;
 using UnityEngine;
 
+try
+{
 int checks=0;
 void Check(bool passed,string label)
 {
@@ -117,7 +119,96 @@ job.Place(employee,other,"S2");
 employee.boxProductID=1;
 Check(Tick(job)==CompanionProgress.Failed && other.productInfoArray[1]==2,"never place a substituted box");
 OrderChecks.Run(Check);
+var failures=new List<string>();
+void Edge(bool ok,string label)
+{
+    if(ok)Check(true,label);
+    else {failures.Add(label);Console.WriteLine("BOUNDARY FAIL "+label);}
+}
+employee=new NPC_Info{equippedItem=1,boxProductID=0,boxNumberOfProducts=4};
+var special=Rack(m.shelvesOBJ,3,0,1);
+employee.transform.position=special.standSpot.position;
+job=CompanionCarry.Held(0);
+special.isBroken=true;
+job.Place(employee,special,"S4");
+Edge(job.ShelfId==null,"broken rack cannot be selected");
+special.isBroken=false;
+job=CompanionCarry.Held(0);
+job.Place(employee,special,"S4");
+special.isBroken=true;
+var state=Tick(job);
+Edge(state==CompanionProgress.Running && job.ShelfId==null && special.productInfoArray[1]==1 &&
+    employee.boxNumberOfProducts==4,"rack breaks after confirmation and no goods move");
+special.isBroken=false;
+special.productInfoArray=[0,1];
+employee=new NPC_Info{equippedItem=1,boxProductID=0,boxNumberOfProducts=4};
+employee.transform.position=special.standSpot.position;
+job=CompanionCarry.Held(0);
+job.Place(employee,special,"S4");
+special.refuseAdd=true;
+for(int i=0;i<185;i++)Tick(job);
+Edge(employee.restockerExperience==0,"native refusal never grants experience");
+Edge(job.ShelfId==null && special.productInfoArray[1]==1 && employee.boxNumberOfProducts==4,
+    "refused placement cannot renew the timeout forever");
+special.refuseAdd=false;
+employee=new NPC_Info();
+small.productInfoArray=[0,4];
+job=Start();
+Tick(job);
+small.productInfoArray=[0,0,1];
+Edge(Tick(job)==CompanionProgress.Failed && employee.equippedItem==0,"changed warehouse slot shape");
+small.productInfoArray=[0,4];
+employee=new NPC_Info();
+job=Start();
+Edge(Tick(job)==CompanionProgress.Running && employee.equippedItem==0 && small.productInfoArray[1]==4,
+    "still travelling before source breaks");
+small.isBroken=true;
+Edge(Tick(job)==CompanionProgress.Failed && employee.equippedItem==0 && small.productInfoArray[1]==4,
+    "source breaks during pickup");
+small.isBroken=false;
+small.productInfoArray=[0,4];
+employee=new NPC_Info();
+job=Start();Tick(job);
+employee.employeeDismissed=true;
+Edge(Tick(job)==CompanionProgress.Failed && employee.equippedItem==0 && small.productInfoArray[1]==4,
+    "dismissal in transit does not take stock");
+small.productInfoArray=[0,4];
+employee=new NPC_Info();
+job=Start();Tick(job);Tick(job);
+special.productInfoArray=[0,4];
+job.Place(employee,special,"S4");
+Tick(job);
+Edge(employee.boxNumberOfProducts==3 && special.productInfoArray[1]==5 && employee.restockerExperience==1,
+    "one space accepts exactly one unit");
+employee=new NPC_Info();
+small.productInfoArray=[0,4];
+small.isBroken=true;
+Edge(CompanionCarry.Select(employee,0,out _ )!=null,"skip broken warehouse fixture during selection");
+small.isBroken=false;
+small.productInfoArray=[0,4,1];
+Edge(CompanionCarry.Select(employee,0,out _ )!=null,"skip incomplete warehouse pairs at selection");
+special.productInfoArray=[0,1,0];
+job=CompanionCarry.Held(0);
+job.Place(employee,special,"S4");
+Edge(job.ShelfId==null,"skip incomplete retail pairs");
+special.productInfoArray=[0,1];
+employee=new NPC_Info{equippedItem=1,boxProductID=0,boxNumberOfProducts=6};
+employee.transform.position=special.standSpot.position;
+job=CompanionCarry.Held(0);job.Place(employee,special,"S4");
+Tick(job);
+special.isBroken=true;
+Edge(Tick(job)==CompanionProgress.Complete && special.productInfoArray[1]==3 && employee.boxNumberOfProducts==4,
+    "partial delivery preserves exact balance if fixture breaks");
+special.isBroken=false;
+if(failures.Count!=0)throw new Exception(string.Join(", ",failures));
 Console.WriteLine($"{checks} carry checks passed (simulated navigation and game objects).");
+}
+catch (Exception error)
+{
+    Console.Error.WriteLine("FAIL: "+error);
+    return 1;
+}
+return 0;
 
 namespace UnityEngine
 {
@@ -182,12 +273,15 @@ public class Data_Container
     public bool isBroken;
     public void CmdFixBreakingEvent(){isBroken=false;fixes++;}
     public void EmployeeUpdateArrayValuesStorage(int i,int id,int n){productInfoArray[i]=id;productInfoArray[i+1]=n;}
+    public bool breakOnTake;
     public void NPCGetsItemFromRow(int product)
     {
+        if(breakOnTake){isBroken=true;return;}
         for(int i=productInfoArray.Length-2;i>=0;i-=2)
             if(productInfoArray[i]==product && productInfoArray[i+1]>0){productInfoArray[i+1]--;break;}
     }
-    public void EmployeeAddsItemToRow(int row,int count)=>productInfoArray[row+1]+=count;
+    public bool refuseAdd;
+    public void EmployeeAddsItemToRow(int row,int count){if(!refuseAdd)productInfoArray[row+1]+=count;}
 }
 public class NPC_Manager
 {

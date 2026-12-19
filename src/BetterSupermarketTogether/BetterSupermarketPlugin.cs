@@ -19,7 +19,7 @@ public class BetterSupermarketPlugin : BaseUnityPlugin
 
 	public const string PluginName = "Better Supermarket Together";
 
-	public const string PluginVersion = "1.14.0";
+	public const string PluginVersion = "1.15.3";
 
     internal DeepSeekCompanion Companion { get; private set; }
 
@@ -35,6 +35,7 @@ public class BetterSupermarketPlugin : BaseUnityPlugin
 
     internal static bool AutoPricingUnlocked => IsHost && HasMartOs20(GameData.Instance);
 
+    private readonly StoreMemoryLog _memoryLog = new StoreMemoryLog();
     private bool _hostSessionActive;
     private int _hostSessionGeneration;
     private GameData _hostGame;
@@ -501,6 +502,8 @@ public class BetterSupermarketPlugin : BaseUnityPlugin
 		{
 			_nextUiCheck = Time.unscaledTime + 2f;
 			ApplyExtraEmployeeSlots(NPC_Manager.Instance);
+            Companion?.WorkWorld.PruneShelves();
+            if (_enable.Value) _memoryLog.Sample(Time.unscaledTime,GameData.Instance,Companion);
 			SettingsPanelUI.EnsureBoardButton();
 		}
 		SettingsPanelUI.Tick();
@@ -511,6 +514,7 @@ public class BetterSupermarketPlugin : BaseUnityPlugin
 		}
 		if (_diagKey.Value.IsDown() && flag && !CompanionInputCapture.Blocked)
 		{
+            _memoryLog.Sample(Time.unscaledTime,GameData.Instance,Companion,true);
 			DumpDiagnostics(GameData.Instance);
 		}
 		if (_overlayToggleKey.Value.IsDown() && !CompanionInputCapture.Blocked)
@@ -627,6 +631,9 @@ public class BetterSupermarketPlugin : BaseUnityPlugin
         PendingNotification = null;
         if (!_hostSessionActive) return;
         _hostSessionActive = false;
+        _memoryLog.Reset();
+        _nextOverlay=0;
+        _overlayContent=null;
         SettingsPanelUI.ResetFloor();
         Companion?.Reset();
         StaffSlotSave.Close(_hostGame);
@@ -650,6 +657,14 @@ public class BetterSupermarketPlugin : BaseUnityPlugin
         CompanionTrayHeight.Reset();
         SettingsPanelUI.ResetForSceneChange();
         Companion?.Dispose();
+        if (_overlayFont != null) Destroy(_overlayFont);
+        _overlayStyle=null;
+        if(ReferenceEquals(Instance,this))
+        {
+            ProductionAutomation.LoadVariants=null;
+            ProductionAutomation.PersistVariants=null;
+            Instance=null;
+        }
     }
 
     private int GetOrderMode(GameData gd)
@@ -988,6 +1003,8 @@ public class BetterSupermarketPlugin : BaseUnityPlugin
 		return text2 + "\n" + text4;
 	}
 
+    private float _nextOverlay;
+    private GUIContent _overlayContent;
 	private void OnGUI()
 	{
 		if (IsHost && _showOverlay.Value && !(GameData.Instance == null))
@@ -1001,10 +1018,15 @@ public class BetterSupermarketPlugin : BaseUnityPlugin
 				_overlayStyle.fontStyle = FontStyle.Bold;
 				_overlayStyle.normal.textColor = Color.white;
 			}
-			string text = BuildStatusText();
-			Vector2 vector = _overlayStyle.CalcSize(new GUIContent(text));
+            if(Event.current.type!=EventType.Repaint)return;
+            if(_overlayContent==null || Time.unscaledTime>=_nextOverlay)
+            {
+                _nextOverlay=Time.unscaledTime+.25f;
+                (_overlayContent??=new GUIContent()).text=BuildStatusText();
+            }
+			Vector2 vector = _overlayStyle.CalcSize(_overlayContent);
 			GUI.Box(new Rect(6f, 6f, vector.x + 16f, vector.y + 10f), GUIContent.none);
-			GUI.Label(new Rect(14f, 11f, vector.x, vector.y), text, _overlayStyle);
+			GUI.Label(new Rect(14f, 11f, vector.x, vector.y), _overlayContent, _overlayStyle);
 		}
 	}
 

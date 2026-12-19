@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/BetterSupermarketTogether/ShelfEdit.cs" Link="ShelfEdit.cs" />
+    <Compile Include="../../src/BetterSupermarketTogether/ShelfGrouping.cs" Link="ShelfGrouping.cs" />
+    <Compile Include="../../src/BetterSupermarketTogether/ShelfLayout.cs" Link="ShelfLayout.cs" />
+    <Compile Include="../../src/BetterSupermarketTogether/RowGrouping.cs" Link="RowGrouping.cs" />
+    <Compile Include="../../src/BetterSupermarketTogether/MarketCatalog.cs" Link="MarketCatalog.cs" />
+  </ItemGroup>
+</Project>

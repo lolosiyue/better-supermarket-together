@@ -75,6 +75,24 @@ internal static class OrderChecks
         }
         source.standSpot.position=new Vector3(27);dest.standSpot.position=new Vector3(33);
         check(world.ShelfTrips(source,source,true,out _)!=null,"refuse self move");
+        var savedRows=source.productInfoArray;
+        source.productInfoArray=[0,5,0,5];
+        check(world.ShelfTrips(source,null,false,out var fullRows)==null && fullRows.Count==2 &&
+            ((CompanionOrder)fullRows[0].Order).Units==8 && ((CompanionOrder)fullRows[1].Order).Units==2,
+            "full rows combine, preserving last partial box");
+        // Stop on the small case before trying the extreme value in a regressed build.
+        foreach(int quantity in new[]{6,10000,int.MaxValue})
+        {
+            source.productInfoArray=[1,1,0,quantity];
+            check(world.ShelfTrips(source,null,false,out var rejected)!=null && rejected.Count==0 &&
+                source.productInfoArray.SequenceEqual([1,1,0,quantity]),"reject over-capacity row before building trips "+quantity);
+        }
+        source.productInfoArray=[0,1,int.MaxValue,1];
+        check(world.ShelfTrips(source,null,false,out var invalid)!=null && invalid.Count==0,"invalid last product cancels all trips");
+        source.productInfoArray=savedRows;
+        dest.isBroken=true;
+        check(world.ShelfTrips(source,dest,true,out var damaged)!=null && damaged.Count==0,"no trips to damaged destination");
+        dest.isBroken=false;
         check(world.ShelfTrips(source,dest,true,out var steps)==null && steps.Count==1,"only matching products selected");
         world.Begin((CompanionOrder)steps[0].Order);
         world.Tick();dest.productInfoArray[0]=3;
@@ -87,6 +105,11 @@ internal static class OrderChecks
         check(done==CompanionProgress.Complete && dest.productInfoArray.SequenceEqual([0,5,2,0]) && worker.boxNumberOfProducts==0,"stock target only and finish");
         worker.equippedItem=0;
         check(world.ShelfTrips(source,null,false,out var clear)==null && clear.Count==2,"clear multiple products in separate trips");
+        source.breakOnTake=true;
+        world.Begin((CompanionOrder)clear[0].Order);world.Tick();
+        check(world.Tick()==CompanionProgress.Failed && worker.equippedItem==0 && source.productInfoArray[1]==4,
+            "breaking without removing items cannot create a duplicate box");
+        source.isBroken=false;source.breakOnTake=false;
         world.Begin((CompanionOrder)clear[0].Order);world.Tick();world.Tick();
         check(world.Tick()==CompanionProgress.Complete && worker.state==5 && worker.boxNumberOfProducts==4,"clearing hands real goods to native return");
     }

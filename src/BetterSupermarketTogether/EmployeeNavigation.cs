@@ -10,6 +10,7 @@ internal sealed class EmployeeNavigation
     private sealed class History
     {
         internal readonly Dictionary<Vector3, float> Blocked = new();
+        internal NavMeshPath Scratch;
         internal Vector3 Destination, Position;
         internal int State = int.MinValue;
         internal float ProgressTime, CheckTime, PathTime;
@@ -18,8 +19,20 @@ internal sealed class EmployeeNavigation
     private static readonly ConditionalWeakTable<NPC_Info, History> Histories = new();
     private readonly NPC_Info _employee;
     private readonly NavMeshAgent _agent;
-    private readonly NavMeshPath _path = new();
-    private readonly Dictionary<Vector3, bool> _reachable = new();
+    // All path queries are synchronous on the Unity thread. Reuse native scratch
+    // storage per employee, but keep reachability decisions local to this request.
+    private NavMeshPath _scratch;
+    private NavMeshPath Path
+    {
+        get
+        {
+            if (_scratch != null) return _scratch;
+            if (_employee == null) return _scratch = new NavMeshPath();
+            var history=Histories.GetValue(_employee,_=>new History());
+            return _scratch = history.Scratch ??= new NavMeshPath();
+        }
+    }
+    private Dictionary<Vector3, bool> _reachable;
 
     internal EmployeeNavigation(GameObject requester)
     {
@@ -34,18 +47,18 @@ internal sealed class EmployeeNavigation
     internal bool CanReach(Vector3 destination)
     {
         if (!Ready || IsBlocked(_employee, destination)) return false;
-        if (_reachable.TryGetValue(destination, out bool result)) return result;
+        if (_reachable != null && _reachable.TryGetValue(destination, out bool result)) return result;
         result = TrySample(destination, out var point) &&
-            NavMesh.CalculatePath(_agent.nextPosition, point, Filter, _path) && _path.status == NavMeshPathStatus.PathComplete;
-        _reachable[destination] = result;
+            NavMesh.CalculatePath(_agent.nextPosition, point, Filter, Path) && Path.status == NavMeshPathStatus.PathComplete;
+        (_reachable ??= new Dictionary<Vector3,bool>())[destination] = result;
         return result;
     }
 
     internal bool CanTravel(Vector3 source, Vector3 destination)
     {
         return CanReach(source) && CanReach(destination) && TrySample(source, out var start) &&
-            TrySample(destination, out var end) && NavMesh.CalculatePath(start, end, Filter, _path) &&
-            _path.status == NavMeshPathStatus.PathComplete;
+            TrySample(destination, out var end) && NavMesh.CalculatePath(start, end, Filter, Path) &&
+            Path.status == NavMeshPathStatus.PathComplete;
     }
 
     internal bool TrySample(Vector3 destination, out Vector3 point)
@@ -70,9 +83,9 @@ internal sealed class EmployeeNavigation
         if (Vector3.Distance(_agent.transform.position, point) > reach ||
             _agent.hasPath && (_agent.remainingDistance > _agent.stoppingDistance + 0.3f || _agent.velocity.sqrMagnitude > 0.01f)) return false;
         // A point can be nearby across a wall while its walkable route is much longer.
-        if (!NavMesh.CalculatePath(_agent.nextPosition, point, Filter, _path) || _path.status != NavMeshPathStatus.PathComplete) return false;
+        if (!NavMesh.CalculatePath(_agent.nextPosition, point, Filter, Path) || Path.status != NavMeshPathStatus.PathComplete) return false;
         float distance = 0f;
-        var corners = _path.corners;
+        var corners = Path.corners;
         for (int i = 1; i < corners.Length; i++) distance += Vector3.Distance(corners[i - 1], corners[i]);
         return distance <= reach;
     }
@@ -80,8 +93,8 @@ internal sealed class EmployeeNavigation
     internal bool IsNear(Vector3 destination,float range)
     {
         if(!Ready || Vector3.Distance(_agent.transform.position,destination)>range || !TrySample(destination,out var point) ||
-            !NavMesh.CalculatePath(_agent.nextPosition,point,Filter,_path) || _path.status!=NavMeshPathStatus.PathComplete)return false;
-        float length=0;var corners=_path.corners;
+            !NavMesh.CalculatePath(_agent.nextPosition,point,Filter,Path) || Path.status!=NavMeshPathStatus.PathComplete)return false;
+        float length=0;var corners=Path.corners;
         for(int i=1;i<corners.Length;i++)length+=Vector3.Distance(corners[i-1],corners[i]);
         return length<=range;
     }

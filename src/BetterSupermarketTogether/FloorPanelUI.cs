@@ -145,10 +145,22 @@ internal static partial class SettingsPanelUI
             else if(result==ShelfLayout.Result.CheckStore)
             {
                 _lastEdit=null;
-                Refresh(T("操作未完成，請檢查現場兩座貨架及標籤","Incomplete operation. Check both racks and labels."));
+                Refresh(T("操作未完成，請檢查受影響的貨架及標籤","Incomplete operation. Check affected racks and labels."));
             }
             else Refresh(result==ShelfLayout.Result.Restored?T("執行失敗，已復原","Failed and restored"):
                 T("未執行。請確認尚未開店、無顧客、貨架未被使用，重新掃描後再試。","No change. Check store hours, customers, rack availability and refresh."));
+        }
+
+        internal void GroupRows()
+        {
+            _slots=ShelfEdit.Scan(_world);
+            _selected=_slots.FirstOrDefault(s=>s.Shelf==_selected?.Shelf)??_slots.FirstOrDefault();
+            var edit=new ShelfEdit(_slots);
+            if(edit.Group.Rows>0){Preview(edit);return;}
+            _status=(edit.Group.MixedAfter==0?T("可用架已分好類。","Eligible racks are grouped."):
+                T("同類已盡量排在一起。餘下混架需要更多相容空列。","Remaining mixed racks need compatible space."))+
+                T(" 略過 "," Skipped ")+edit.Group.Skipped+T(" 座忙碌或不相容的架子。"," busy or incompatible racks.");
+            Draw();
         }
 
         private void Suggest()
@@ -179,6 +191,7 @@ internal static partial class SettingsPanelUI
                 Button(Root,T("廣場全圖","Plaza"),52,289,124,_teal,OpenPlaza);
             Button(Root,T("重新掃描","Refresh"),190,289,115,_blue,()=>Refresh());
             Button(Root,T("返回分區","Departments"),344,289,154,_blue,()=>ShowPage(5));
+            if(_preview?.Group!=null){DrawGroupPreview();return;}
             DrawMap();
             if(_preview!=null) DrawPreview();
             else if(_selected!=null) DrawShelf();
@@ -231,6 +244,42 @@ internal static partial class SettingsPanelUI
             Button(Root,"−",-23,-241,36,_blue,()=>{ _scale=Mathf.Max(2,_scale/1.55f);Draw(); });
             Button(Root,"+",20,-241,36,_blue,()=>{ if(_selected!=null && _preview==null) _center=new Vector2(_selected.Position.x,_selected.Position.z); _scale=Mathf.Min(120,_scale*1.55f);Draw(); });
             Button(Root,T("全圖","Fit"),100,-241,95,_blue,()=>{ Fit(); Draw(); });
+        }
+
+        private void DrawGroupPreview()
+        {
+            var plan=_preview.Group;
+            int from=_undo?plan.MixedAfter:plan.MixedBefore,to=_undo?plan.MixedBefore:plan.MixedAfter;
+            Label(Root,_undo?T("撤銷逐列分類","Undo grouping"):T("同類商品集中 · 保持架體原位","Group by department · keep fixtures in place"),-212,232,556,38,20,true);
+            Label(Root,T("混架 ","Mixed ")+from+" → "+to+T(" 座    調整 ","    Change ")+plan.Rows+
+                T(" 列    略過 "," rows    Skipped ")+plan.Skipped+T(" 座"," racks"),262,232,431,38,17,true);
+            Label(Root,T("架號 · 列","Rack · row"),-418,186,120);
+            Label(Root,T("現在","Current"),-190,186,333);
+            Label(Root,T("確認後","Proposed"),246,186,417);
+            var rows=plan.Changes.SelectMany(c=>c.ChangedPairs.Select(p=>(change:c,pair:p))).ToList();
+            string Describe(int[] a,int p)
+            {
+                int id=a[p];
+                if(id<0)return T("空列","Vacant");
+                return MarketCatalog.Find(id.ToString()).Zone.Code+"   "+Name(id)+"  #"+id+"  ×"+a[p+1];
+            }
+            for(int k=_offset;k<Math.Min(rows.Count,_offset+8);k++)
+            {
+                var c=rows[k].change;int p=rows[k].pair;
+                float y=147-36*(k-_offset);
+                if(k%2==0)NewRect(Root,"Stripe",new Vector2(952,34),new Vector2(0,y),new Color(1,1,1,.055f));
+                Label(Root,c.Rack.Id+"."+(p/2+1),-418,y,127,32,15,true);
+                Label(Root,Describe(_undo?c.After:c.Rack.Pairs,p),-190,y,338,34,14);
+                Label(Root,"→",18,y,42);
+                Label(Root,Describe(_undo?c.Rack.Pairs:c.After,p),246,y,416,34,14,true);
+            }
+            Pager(rows.Count,-148);
+            Label(Root,T("全部頁面一起套用，商品連同標籤、件數逐列移動。","All pages apply together. Each row retains its label and quantity."),-176,-148,624,32,15);
+            Label(Root,to>0?T("可用空間有限，仍有混架。同類商品會排在相鄰列。","Some racks stay mixed. Departments use adjacent rows."):
+                T("已排除占用中、損壞及不相容的架子。未改動倉庫和自製品。","Busy, damaged, incompatible, warehouse and crafted racks are excluded."),0,-188,959,32,15,true);
+            if(ShelfEdit.Closed())Button(Root,_undo?T("確認全部撤銷","Confirm undo"):T("確認逐列整理","Apply all rows"),-150,-243,245,_teal,Confirm,40);
+            else Label(Root,T("閉店及顧客離場後才可確認","Close and wait for customers to leave"),-161,-243,301,42,15,true);
+            Button(Root,T("取消","Cancel"),157,-243,215,_blue,()=>{ClearChoice();Fit();Draw();},40);
         }
 
         private void DrawPreview()
@@ -290,10 +339,11 @@ internal static partial class SettingsPanelUI
                 else Label(Root,title,330,y,293);
             }
             Pager(a.Length/2,-101);
-            Button(Root,T("指定換位","Pick pair"),254,-150,143,_blue,()=>{_pair=true;_status="";Draw();});
-            Button(Root,T("自動建議換位","Suggest swap"),407,-150,145,_teal,Suggest);
-            if(_lastEdit!=null) Button(Root,T("撤銷上一步","Undo last change"),330,-198,292,_gold,()=>Preview(_lastEdit,true));
-            Label(Root,T("數量為零時可逐列改標","Only zero-stock rows are editable"),330,-242,290,28,14);
+            Button(Root,T("手動整架換位","Swap fixtures"),254,-191,143,_blue,()=>{_pair=true;_status="";Draw();});
+            Button(Root,T("建議整架換位","Suggest swap"),407,-191,145,_blue,Suggest);
+            Button(Root,T("自動整理混架 · 逐列分類","Group product rows"),330,-148,292,_teal,GroupRows,36);
+            if(_lastEdit!=null) Button(Root,T("撤銷上一步","Undo last change"),330,-234,292,_gold,()=>Preview(_lastEdit,true));
+            else Label(Root,T("只有空列可以單獨改標","Only vacant rows can be relabelled"),330,-234,290,28,14);
         }
 
         private void Pager(int count,float y)

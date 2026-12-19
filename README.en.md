@@ -1,6 +1,18 @@
 # Better Supermarket Together
 
-**1.14.0 | Store planner, warehouse locations and department demand**
+**1.15.3 | Deliveries and day changes**
+
+The companion skips broken racks and incomplete slot data. If placement fails, select another shelf for the remaining goods. Only successful placements grant restocking experience. Harness can advance the day once the game has closed the store at or after 22:30.
+
+**Long sessions and memory diagnostics**
+
+Removed shelves are pruned without recycling other IDs. Navigation reuses scratch paths per employee. The companion releases model resources when its native object disappears.
+
+On the host, look for MemoryMiB in BepInEx/LogOutput.log about 30 seconds after loading a store and every five minutes thereafter, or press F11. Process private memory, managed memory and Unity reservations overlap. None measure MOD memory alone. Compare similar shop activity across garbage collections. Unavailable metrics show n/a. Other counters include registered shelf IDs, avatar resources, queued events and pending requests.
+
+The employee panel skips saved positions beyond the current roster when previewing a shared duty preset. Existing presets remain available for larger stores. No migration is required.
+
+Open **F7 → Store planner → Group rows** or **F10 → Departments → Floor plan → Group product rows**. Preview all pages before confirming. Each row moves with its SKU, quantity and label. Fixtures stay put. Where space is limited, the remaining mixed racks use consecutive rows per department. Confirm only after closing and after customers have left. Undo is available while the changed racks still match the preview.
 
 Open **F7 → Store planner** or **F10 → Departments → Planner** as host. Inspect labelled and flexible racks, sales zones, online orders and production needs. Plaza has a phased warehouse blueprint. New unlocks, expansions and queue increases can trigger a chat suggestion when the companion is available. Review a task and confirm to start one delivery, transfer or native cycle. The planner does not buy or move fixtures, change labels or reserve physical stock. Harness can query the read-only **inspect_planner** tool.
 
@@ -180,7 +192,7 @@ Requires a .NET SDK (the local build uses .NET 10), plus your installed game and
 ./package.ps1 -GameDir 'D:\SteamLibrary\steamapps\common\Supermarket Together'
 ```
 
-Run `./download-model.ps1` before packaging. `./package.ps1` builds the MOD and writes `artifacts/BetterSupermarketTogether-1.14.0.zip`. To include the Harness plugin and run its end-to-end test, first run `git submodule update --init -- harness-bridge`. A checkout with no submodule builds a standalone MOD. Set `SUPERMARKET_TOGETHER_DIR` to omit `-GameDir`.
+Run `./download-model.ps1` before packaging. `./package.ps1` builds the MOD and writes `artifacts/BetterSupermarketTogether-1.15.3.zip`. To include the Harness plugin and run its end-to-end test, first run `git submodule update --init -- harness-bridge`. A checkout with no submodule builds a standalone MOD. Set `SUPERMARKET_TOGETHER_DIR` to omit `-GameDir`.
 
 ## Scope and current status
 

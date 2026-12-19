@@ -75,6 +75,11 @@ internal static partial class SettingsPanelUI
         CloseCompanion();
         ReleasePlayer();
         _page4 = null;
+        _connection=_statusText=_binding=_preferences=_workStatus=_researchLabel=null;
+        _visitWork=_visitSocial=_quick=_backdrop=null;
+        _visitName=_visitHint=_visitThirdText=null;
+        _visitWave=_visitThanks=_visitThird=_ear=_stretch=_skirt=_yawn=_wipe=_shoulder=null;
+        _visitor=null;
         if (_boardButton != null) UnityEngine.Object.Destroy(_boardButton);
         _boardButton = null;
 		_buttonCreated = false;

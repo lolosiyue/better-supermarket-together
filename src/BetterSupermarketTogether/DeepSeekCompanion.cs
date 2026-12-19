@@ -18,6 +18,10 @@ internal sealed partial class DeepSeekCompanion
     private readonly ConfigEntry<KeyboardShortcut> _key;
     private readonly ConfigEntry<bool> _avatarEnabled;
     private readonly CompanionAvatar _avatar;
+    private readonly EmployeeRecordCache _employeeRecord=new EmployeeRecordCache();
+    private static readonly string ModelPath=Path.Combine(Path.GetDirectoryName(typeof(DeepSeekCompanion).Assembly.Location),"Companion","DeepSeek-chan.vrm");
+    internal string MemoryCounters=>"shelfIds="+WorkWorld.ShelfCount+" avatarResources="+(_avatar==null?0:_avatar.ResourceCount)+
+        " inbox="+_harness.Pending+" requests="+_harnessPending.Count+" observations="+_observations.Count;
     private readonly CompanionRiceBreak _riceBreak;
     private readonly CompanionLife _life=new CompanionLife();
     private readonly ConfigEntry<bool> _helpEnabled,_idleGestures;
@@ -164,7 +168,7 @@ internal sealed partial class DeepSeekCompanion
         _bound = employee;
         WorkWorld.Bind(_bound);
         _avatar.WaitingForOrder=WorkWorld.Waiting;
-        _avatar.Bind(_avatarEnabled.Value ? _bound : null, Path.Combine(Path.GetDirectoryName(typeof(DeepSeekCompanion).Assembly.Location), "Companion", "DeepSeek-chan.vrm"));
+        _avatar.Bind(_avatarEnabled.Value ? _bound : null, ModelPath);
         if (_bound != null && BetterSupermarketPlugin.EnablePlugin)
         {
             if (AutoFirst && _bound != _namedEmployee)
@@ -394,9 +398,8 @@ internal sealed partial class DeepSeekCompanion
         if (npc == null || !npc.isServer || !npc.initialEmployeesSpawnIsFinished || index < 0 ||
             npc.employeesArray == null || index >= npc.employeesArray.Length || npc.employeesArray[index] == null ||
             npc.hiredEmployeesData == null || index >= npc.hiredEmployeesData.Length) return null;
-        string[] data = (npc.hiredEmployeesData[index] ?? "").Split('|');
-        if (data.Length <= 9 || string.IsNullOrWhiteSpace(data[0])) return null;
-        prefab = data[0];
+        prefab = _employeeRecord.Prefab(npc.hiredEmployeesData[index]);
+        if (prefab == null) return null;
         bool restoreManual = !manualIndex.HasValue && !AutoFirst;
         if (restoreManual && prefab != _memory.EmployeePrefab) return null;
         var result = npc.employeesArray[index].GetComponent<NPC_Info>();
@@ -647,6 +650,7 @@ internal sealed partial class DeepSeekCompanion
         SettingsPanelUI.ClosePlanner();_plannerWatch=new PlannerWatch();_plannerChange=null;
         ResetOrders();
         _areaRunning=false;
+        _employeeRecord.Reset();
         _bound = null; _saveName = _memoryPath = null; _memory = null;
         _nextUiRefresh = 0;
         _memoryWriteFailed = false;
@@ -657,7 +661,13 @@ internal sealed partial class DeepSeekCompanion
         _harness.Stop();_harnessPending.Clear();_harnessMood=double.NaN;_harnessBudget=null;_nextHarnessHello=_nextHarnessState=_nextHarnessConfig=0;
         SettingsPanelUI.CloseCompanion();
     }
-    internal void Dispose() { Reset(); _harness.Dispose(); }
+    internal void Dispose()
+    {
+        Reset();
+        if(_avatar!=null)_avatar.WaveTaskFree=null;
+        CompanionGameChat.Spoken=null;
+        _harness.Dispose();
+    }
 
     // ---------------- DeepSeek Harness bridge ----------------
 

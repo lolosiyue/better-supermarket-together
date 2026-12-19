@@ -1,6 +1,8 @@
 using BetterSupermarketTogether;
 using UnityEngine;
 
+try
+{
 var station = new ManufacturingResearch();
 var sample = new Data_Container();
 var employee = new NPC_Info();
@@ -57,6 +59,13 @@ EmployeeNavigation.Reachable=true;
 BetterSupermarketPlugin.IsHost=false;
 Check(CompanionResearch.Select(employee,0,out _)!=null,"client cannot start research");
 Console.WriteLine($"{checks} research integration checks passed (simulated Unity and game objects).");
+}
+catch (Exception error)
+{
+    Console.Error.WriteLine("FAIL: "+error);
+    return 1;
+}
+return 0;
 
 namespace HarmonyLib
 {

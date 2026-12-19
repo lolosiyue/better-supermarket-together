@@ -54,21 +54,36 @@ internal sealed partial class CompanionWorkWorld
         shelf.transform.parent==Shelves && shelf.standSpot!=null && shelf.productInfoArray!=null;
     private int UnitsOn(Data_Container shelf,int id,bool room=false)
     {
-        if(!ValidShelf(shelf))return 0;
-        int n=0;var a=shelf.productInfoArray;
-        int cap=room?Manager.GetMaxProductsPerRow(shelf.transform.GetSiblingIndex(),id):0;
-        for(int i=0;i+1<a.Length;i+=2)
-            if(a[i]==id && a[i+1]>=0)n+=room?Math.Max(0,cap-a[i+1]):a[i+1];
-        return n;
+        if(!ValidShelf(shelf) || shelf.isBroken || shelf.productInfoArray.Length%2!=0)return 0;
+        return CountRows(shelf.productInfoArray,id,room?Manager.GetMaxProductsPerRow(shelf.transform.GetSiblingIndex(),id):(int?)null);
+    }
+    private static int CountRows(int[] rows,int id,int? capacity=null)
+    {
+        long total=0;
+        for(int i=0;i+1<rows.Length;i+=2)
+        {
+            if(rows[i]!=id || rows[i+1]<0)continue;
+            total+=capacity.HasValue?Math.Max(0L,(long)capacity.Value-rows[i+1]):rows[i+1];
+        }
+        return (int)Math.Min(int.MaxValue,total);
     }
     internal ModText.Message ShelfTrips(Data_Container source,Data_Container target,bool moving,out List<CompanionStep> steps)
     {
         steps=new List<CompanionStep>();
-        if(!ValidShelf(source) || moving && (!ValidShelf(target) || target==source))return "請指定兩座不同的有效貨架。";
+        if(!ValidShelf(source) || source.isBroken || moving && (!ValidShelf(target) || target.isBroken || target==source))return "請指定兩座不同的有效貨架。";
         var route=new EmployeeNavigation(_employee.gameObject);
         if(!route.CanReach(source.standSpot.position) || moving && !route.CanTravel(source.standSpot.position,target.standSpot.position))
             return "貨架被占用或無法到達，請重新指定。";
-        foreach(int product in source.productInfoArray.Where((x,i)=>i%2==0 && x>=0).Distinct())
+        // Validate the whole rack before expanding quantities into one order per box.
+        var rows=source.productInfoArray;
+        if(rows.Length%2!=0 || moving && target.productInfoArray.Length%2!=0)return "貨架資料異常，已取消搬運。";
+        for(int i=0;i<rows.Length;i+=2)
+        {
+            if(rows[i+1]<=0)continue;
+            if(BoxSize(rows[i])<=0 || rows[i+1]>Manager.GetMaxProductsPerRow(source.transform.GetSiblingIndex(),rows[i]))
+                return "貨架資料異常，已取消搬運。";
+        }
+        foreach(int product in rows.Where((x,i)=>i%2==0 && x>=0).Distinct())
         {
             int size=BoxSize(product);
             if(size<=0)continue;
@@ -184,7 +199,9 @@ internal sealed partial class CompanionWorkWorld
             try { for(int i=0;i<count;i++)job.Source.NPCGetsItemFromRow(job.Product); }
             finally
             {
-                count=before-UnitsOn(job.Source,job.Product);
+                // A broken fixture becomes unavailable, but may still contain stock.
+                var rows=job.Source.productInfoArray;
+                count=rows==null || rows.Length%2!=0?0:Math.Min(count,before-CountRows(rows,job.Product));
                 if(count>0)EquipOrder(job.Product,count);
             }
             if(count<=0)return CompanionProgress.Failed;

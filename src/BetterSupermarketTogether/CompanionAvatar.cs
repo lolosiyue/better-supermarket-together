@@ -79,12 +79,13 @@ internal sealed class CompanionAvatar : MonoBehaviour
     internal string Status { get; private set; } = "使用原有員工外觀。";
     private NPC_Info _employee;
     private Coroutine _load;
+    internal int ResourceCount=>_resources.Count;
 
     internal void Bind(NPC_Info employee, string path)
     {
-        if (employee == null) { if (_employee != null || _visual != null || _load != null) Clear(); return; }
+        if (employee == null) { if (_modelPath != null || _resources.Count>0 || _load != null) Clear(); return; }
         if (_employee != employee || _modelPath != path) { Clear(); _employee = employee; _modelPath = path; }
-        if (_retry.Ready && _source == null) { Release(); _retry.Reset(); }
+        if (_retry.Ready && (_source == null || _visual == null)) { Release(); _retry.Reset(); }
         if (_load != null || !_retry.Due(Time.unscaledTime)) return;
         if (!File.Exists(path)) { Status="找不到 DeepSeek 娘模型；會自動重試。"; _retry.Failed(Time.unscaledTime,5); return; }
         var candidates = employee.GetComponentsInChildren<Animator>(true)

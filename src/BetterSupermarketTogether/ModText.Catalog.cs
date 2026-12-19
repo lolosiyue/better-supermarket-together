@@ -90,6 +90,7 @@ internal static partial class ModText
         ["巡視貨架"] = "Inspect shelves",
         ["搬運商品 #{0}"] = "Move product #{0}",
         ["請指定兩座不同的有效貨架。"] = "Select two different valid shelves.",
+        ["貨架資料異常，已取消搬運。"] = "Shelf data is inconsistent. Transfer cancelled.",
         ["沒有可搬運的商品，請檢查來源、標籤和空位。"] = "No goods to move. Check stock, labels and space.",
         ["正在把貨箱交給你。"] = "Bringing the box to you.",
         ["正在前往指定放箱位置。"] = "Walking to the drop point.",

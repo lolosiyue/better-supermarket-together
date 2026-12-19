@@ -214,7 +214,7 @@ internal sealed class PlannerSurvey
                         if(cap>0)slots.Add((t.shelf,t.id,p,a[p+1],Math.Max(0,cap-a[p+1])));
                     }
             }
-            if(item.Review) Note(8,title,T("檢查混區或錯架 · ","Review labels · ")+string.Join(", ",item.Labels.Take(3)),key);
+            if(item.Review) Note(8,title,T("混架可按「整理混架」預覽，錯架請另查 · ","Preview Group rows or check fixture type · ")+string.Join(", ",item.Labels.Take(3)),key);
             if(area!=null && slots.Count>0 && !slots.Any(s=>In(s.rack)))
             {
                 string spot=Claim();

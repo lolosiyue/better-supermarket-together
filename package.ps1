@@ -43,7 +43,7 @@ $bridgeSource = Join-Path $PSScriptRoot 'harness-bridge'
 if (Test-Path -LiteralPath (Join-Path $bridgeSource 'package.json')) {
     $bridgeDir = Join-Path $stageDir 'harness-bridge'
     foreach ($item in @('package.json', 'README.md', 'LICENSE', 'src/index.js', 'src/bridge-core.js',
-        'src/handbook.js', 'src/market-guide.js', 'src/shop-memory.js', 'src/migrate-shop.js', 'test/bridge.test.mjs', 'test/memory.test.mjs', 'test/e2e-server.mjs')) {
+        'LICENSE-OpenCC.txt', 'src/traditional.js', 'src/handbook.js', 'src/market-guide.js', 'src/shop-memory.js', 'src/migrate-shop.js', 'test/bridge.test.mjs', 'test/memory.test.mjs', 'test/e2e-server.mjs')) {
         $target = Join-Path $bridgeDir $item
         New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force | Out-Null
         Copy-Item -LiteralPath (Join-Path $bridgeSource $item) -Destination $target

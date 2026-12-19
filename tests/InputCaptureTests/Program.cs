@@ -1,6 +1,8 @@
 using BetterSupermarketTogether;
 using UnityEngine;
 using System.Reflection;
+try
+{
 int checks=0;
 void Check(bool ok,string name) { if(!ok) throw new Exception(name); checks++; Console.WriteLine("PASS "+name); }
 void Button(bool expectedRun,bool expectedResult) {
@@ -44,6 +46,13 @@ Check(buttons.Length==3 && buttons.All(x=>x.Name!="Unrelated"),"select button ov
 Check(CompanionInputCapture.Targets(typeof(float)).Single().Name=="GetAxis","select scalar axis reads");
 Check(CompanionInputCapture.Targets(typeof(Vector2)).Single().Name=="GetAxis2D","select vector axis reads");
 Console.WriteLine($"{checks} input checks passed (Unity/Harmony stubs; no runtime acceptance).");
+}
+catch (Exception error)
+{
+    Console.Error.WriteLine("FAIL: "+error);
+    return 1;
+}
+return 0;
 namespace BetterSupermarketTogether { internal static class SettingsPanelUI { internal static bool Typing,PanelOpen; } }
 namespace UnityEngine { public struct Vector2 { public static Vector2 zero=>default; } public static class Input { public static bool anyKey; } public static class Time { public static int frameCount; } }
 namespace HarmonyLib { public class HarmonyPatch:Attribute {} public static class AccessTools { public static Type TypeByName(string name)=>typeof(Rewired.Player); } }

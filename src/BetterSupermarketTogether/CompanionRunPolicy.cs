@@ -16,7 +16,11 @@ internal static class CompanionRunPolicy
             int count=1;
             if(fields.Length>2 || string.IsNullOrWhiteSpace(fields[0]) ||
                 fields.Length==2 && !int.TryParse(fields[1],out count) ||
-                count<1 || count>MaxTrips-items.Count)return false;
+                count<1 || count>MaxTrips-items.Count)
+            {
+                items.Clear();
+                return false;
+            }
             for(int i=0;i<count;i++)items.Add(fields[0].Trim());
         }
         return true;
@@ -33,9 +37,9 @@ internal static class CompanionRunPolicy
     internal static int Recommend(int sold,int capacity,int onHand,int pending,int size)
     {
         if(capacity<=0 || size<=0)return 0;
-        int missing=Math.Max(sold,capacity)-Math.Max(0,onHand)-Math.Max(0,pending);
-        return missing<=0?0:1+(missing-1)/size;
+        long missing=(long)Math.Max(sold,capacity)-Math.Max(0,onHand)-Math.Max(0,pending);
+        return missing<=0?0:1+(int)((missing-1)/size);
     }
     internal static bool CanVisit(int day,int last,bool enabled,bool busy,bool open,float hour) =>
-        enabled && !busy && !open && hour<22.5f && day>=0 && day!=last;
+        enabled && !busy && !open && hour>=0 && hour<22.5f && day>=0 && day!=last;
 }
