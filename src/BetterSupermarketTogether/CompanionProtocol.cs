@@ -11,7 +11,7 @@ namespace BetterSupermarketTogether;
 // Kept free of Unity objects: tool validation and persistence can also be exercised outside the game.
 internal static class CompanionActions
 {
-    private static readonly string[] Extra={"come","wait_here","hand_over","give_box","drop_box","pick_box","box_store","box_stock","box_give","clear_shelf","mark_source","move_here","deliver_list","tidy","patrol","report","shortages","monitor_on","monitor_off","area_on","area_off","staff_advice"};
+    private static readonly string[] Extra={"come","wait_here","hand_over","give_box","drop_box","pick_box","box_store","box_stock","box_give","clear_shelf","mark_source","move_here","deliver_list","tidy","patrol","report","shortages","monitor_on","monitor_off","area_on","area_off","staff_advice","dispatch_on","dispatch_off","dispatch_status","debris_on","debris_off","debris_status","training_status","partner_status","partner_on","partner_off"};
     internal static bool Quick(string name)=>Array.IndexOf(Extra,name)>=0;
     internal static bool Valid(string name)=>Quick(name) || Array.IndexOf(new[]{"follow","return","restock","delegate","guide","inspect","fetch_box","place_box"},name)>=0;
 }
@@ -30,7 +30,7 @@ internal static class CompanionProtocol
 
     internal static JArray Tools() => JArray.Parse(@"[
       {'type':'function','function':{'name':'assign_work','description':'Assign the bound employee one native work cycle, then restore their original role after safe handoff. Rest uses a finite 120-second duration. For product/shelf targets or sequences use set_plan.','parameters':{'type':'object','properties':{'role':{'type':'string','enum':['rest','checkout','restock','storage','security','repair','orders','production']}},'required':['role'],'additionalProperties':false}}},
-      {'type':'function','function':{'name':'assistant_task','description':'Player only. area_on: repeat nearby upkeep when idle around aimed floor until closing. area_off: stop it. staff_advice: read staffing suggestions. come approaches the host; wait_here goes to aimed floor or waits in place; hand_over takes the host box and follows; give_box gives your held box to the host; drop_box puts your held box on aimed floor. For an aimed loose box use pick_box to carry, box_store to store, box_stock to stock or box_give to deliver. Explicit instructions only: clear_shelf returns goods to warehouse; mark_source then move_here moves matching products to destination, query=selected at chat send or a shelf ID. deliver_list drops a shopping list of warehouse boxes at aimed floor, query e.g. Milk*2,Eggs*3 (max 24). tidy consolidates warehouse. patrol walks and checks nearby shelves. report and shortages read sales and buying suggestions. monitor_on or monitor_off toggles shift alerts. Use empty query for actions above unless specified. fetch_box: query is a stocked product name or numeric ID. Fetch one warehouse box and follow the host holding it until instructed. For a held box use place_box (never restock) with query selected (T or F7 crosshair) or shelf_id. Only matching labels. Wait until box_errand.stage is following. Do not choose a destination without player instruction. follow enters persistent following; return exits and restores original job safely. restock fills specified shelf personally; delegate assigns an idle resting coworker to that exact shelf, who returns to own job. guide leads player to shelf and waits if player falls behind. inspect reports observed shelf stock, warehouse units, path and other worker claim. For restock, delegate, guide or inspect use selected (F7), shelf_id, product ID or name. follow/return use empty query. Errands resume following when assistant_mode is true. ','parameters':{'type':'object','properties':{'action':{'type':'string','enum':['follow','return','restock','delegate','guide','inspect','fetch_box','place_box','come','wait_here','hand_over','give_box','drop_box','pick_box','box_store','box_stock','box_give','clear_shelf','mark_source','move_here','deliver_list','tidy','patrol','report','shortages','monitor_on','monitor_off','area_on','area_off','staff_advice']},'query':{'type':'string'}},'required':['action','query'],'additionalProperties':false}}},
+      {'type':'function','function':{'name':'assistant_task','description':'Player only. The companion works independently between commands. Do not invent player requests. partner_status reports autonomous rounds, verified results, store-local command preferences, observed progress, first displays awaiting the owner and the next-day shopping forecast. Reserve new product placement for the owner. Never spend money or change labels on your own. partner_on/off require an explicit request. All three take empty query. training_status reports your seven active work levels, gold stars, progress to the next star, practice XP and observed jobs in this store. Use empty query. debris_on and debris_off enable or disable free automatic cleanup of demolition rubble for this visit. debris_status reads progress. For paid pillar and beam removal direct the host to F7 for a quote and confirmation. No tool may authorize demolition. area_on: repeat nearby upkeep when idle around aimed floor until closing. area_off: stop it. staff_advice: read staffing suggestions. dispatch_status reports automatic relief, days worked, skills and the latest decision. Use it for questions about your progress at this shop. dispatch_on or dispatch_off changes automatic staffing for this store only when explicitly requested by the player. Use empty query. come approaches the host; wait_here goes to aimed floor or waits in place; hand_over takes the host box and follows; give_box gives your held box to the host; drop_box puts your held box on aimed floor. For an aimed loose box use pick_box to carry, box_store to store, box_stock to stock or box_give to deliver. Explicit instructions only: clear_shelf returns goods to warehouse; mark_source then move_here moves matching products to destination, query=selected at chat send or a shelf ID. deliver_list drops a shopping list of warehouse boxes at aimed floor, query e.g. Milk*2,Eggs*3 (max 24). tidy consolidates warehouse. patrol walks and checks nearby shelves. report and shortages read sales and buying suggestions. monitor_on or monitor_off toggles shift alerts. Use empty query for actions above unless specified. fetch_box: query is a stocked product name or numeric ID. Fetch one warehouse box and follow the host holding it until instructed. For a held box use place_box (never restock) with query selected (T or F7 crosshair) or shelf_id. Only matching labels. Wait until box_errand.stage is following. Do not choose a destination without player instruction. follow enters persistent following; return exits and restores original job safely. restock fills specified shelf personally; delegate assigns an idle resting coworker to that exact shelf, who returns to own job. guide leads player to shelf and waits if player falls behind. inspect reports observed shelf stock, warehouse units, path and other worker claim. For restock, delegate, guide or inspect use selected (F7), shelf_id, product ID or name. follow/return use empty query. Errands resume following when assistant_mode is true. ','parameters':{'type':'object','properties':{'action':{'type':'string','enum':['follow','return','restock','delegate','guide','inspect','fetch_box','place_box','come','wait_here','hand_over','give_box','drop_box','pick_box','box_store','box_stock','box_give','clear_shelf','mark_source','move_here','deliver_list','tidy','patrol','report','shortages','monitor_on','monitor_off','area_on','area_off','staff_advice','dispatch_on','dispatch_off','dispatch_status','debris_on','debris_off','debris_status','training_status','partner_status','partner_on','partner_off']},'query':{'type':'string'}},'required':['action','query'],'additionalProperties':false}}},
       {'type':'function','function':{'name':'inspect_staff','description':'List hired employees with current session staff_id, employee_number (1-based UI number), name, role, carry state and pending assignment. Search name, exact staff_id or employee_number; 20 per page. Resolve names here; ask for a number if duplicate names. Customers cannot be assigned.','parameters':{'type':'object','properties':{'query':{'type':'string'},'offset':{'type':'integer','minimum':0,'maximum':10000}},'required':['query','offset'],'additionalProperties':false}}},
       {'type':'function','function':{'name':'assign_staff','description':'Direct OTHER hired employees to native jobs requested by the player. One batch contains 1-64 distinct assignments from the latest roster; excludes the bound companion. Default completion=one_cycle: complete one confirmed cycle then restore the original role at a safe boundary. Rest defaults to duration=120 seconds. Optionally duration with duration_seconds 5-1800, or continuous ONLY for an explicit permanent reassignment (no automatic return). Waits for safe handoff; initial dispatch expires after 180 game seconds. Finite jobs time out after 900 game seconds and safely return. Acceptance is queued, not completed work. No targeted product/shelf plans for other staff. Player turns only; never autonomous ticks.','parameters':{'type':'object','properties':{'assignments':{'type':'array','minItems':1,'maxItems':64,'items':{'type':'object','properties':{'staff_id':{'type':'string'},'role':{'type':'string','enum':['rest','checkout','restock','storage','security','repair','orders','production']},'completion':{'type':'string','enum':['one_cycle','duration','continuous']},'duration_seconds':{'type':'integer','minimum':5,'maximum':1800}},'required':['staff_id','role'],'additionalProperties':false}}},'required':['assignments'],'additionalProperties':false}}},
       {'type':'function','function':{'name':'cancel_staff','description':'Cancel pending staff assignments and safely restore original roles for active finite assignments. Explicit permanent continuous reassignments remain in effect. Player turns only.','parameters':{'type':'object','properties':{},'additionalProperties':false}}},
@@ -102,10 +102,45 @@ internal static class CompanionProtocol
     }
 }
 
+internal sealed class HarnessConsent
+{
+    private const float Window = 15, ReadDelay = 1;
+    private float _confirmUntil;
+    internal bool Confirming(float now) => now < _confirmUntil;
+    internal void Cancel() => _confirmUntil = 0;
+    internal bool Toggle(CompanionMemory shop, float now)
+    {
+        if (shop == null) { Cancel(); return false; }
+        if (!shop.HarnessEnabled && !Confirming(now))
+        {
+            _confirmUntil = now + Window;
+            return false;
+        }
+        if (!shop.HarnessEnabled && now < _confirmUntil - (Window - ReadDelay)) return false; // Ignore accidental double-clicks.
+        Cancel();
+        shop.SetHarness(!shop.HarnessEnabled);
+        return true;
+    }
+}
+
 internal sealed class CompanionMemory
 {
     public int Version = 1;
     public bool AutoFirst = true;
+    public bool AutoDispatch = true;
+    public bool CareHints = true;
+    public CompanionGrowth Growth = new();
+    public CompanionTraining Training = new();
+    public bool PartnerEnabled = true;
+    // Consent belongs to this shop. A pre-1.23 initiative flag is not consent.
+    public bool HarnessEnabled;
+    public bool HarnessInitiative;
+    internal void SetHarness(bool enabled)
+    {
+        HarnessEnabled = enabled;
+        HarnessInitiative = false;
+    }
+    public CompanionPartnerPolicy Partner = new();
     public int EmployeeIndex = -1;
     internal int DesiredIndex => AutoFirst ? 0 : EmployeeIndex;
     internal void ClearEmployee(bool dismissed)
@@ -141,6 +176,10 @@ internal sealed class CompanionMemory
         var result = JsonConvert.DeserializeObject<CompanionMemory>(File.ReadAllText(path), new JsonSerializerSettings { MaxDepth = 16, TypeNameHandling = TypeNameHandling.None });
         if (result == null || result.Version != 1 || result.Facts == null || result.Facts.Count > 24)
             throw new IOException("記憶檔格式不支援。");
+        if (!result.HarnessEnabled) result.HarnessInitiative = false;
+        if(result.Partner==null || !result.Partner.Valid())result.Partner=new CompanionPartnerPolicy();
+        if(result.Training==null || !result.Training.Valid())result.Training=new CompanionTraining();
+        if(result.Growth==null || !result.Growth.Valid())result.Growth=new CompanionGrowth();
         if(result.RestCorner!=null && (result.RestCorner.Length!=3 || Array.Exists(result.RestCorner,x=>float.IsNaN(x) || float.IsInfinity(x) || Math.Abs(x)>100000)))result.RestCorner=null;
         foreach (var fact in result.Facts) if (fact == null || fact.Length > 200) throw new IOException("記憶資料損壞。");
         return result;

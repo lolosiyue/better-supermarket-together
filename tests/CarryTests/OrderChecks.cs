@@ -118,7 +118,14 @@ internal static class OrderChecks
 namespace BetterSupermarketTogether
 {
     internal interface ICompanionOrder {ModText.Message Label{get;}}
-    internal class CompanionStep {public string Kind;public ICompanionOrder Order;public int? Product;}
+    internal sealed class CompanionDuty
+    {
+        internal CompanionDutyPolicy.Job Kind;
+        internal int Key,Pair,Product,Before;
+        internal Data_Container Rack;
+        internal CompanionStep Step;
+    }
+    internal class CompanionStep {public string Kind,Shelf;public int? RowPair;public bool OneDelivery;public ICompanionOrder Order;public int? Product;}
     internal sealed partial class CompanionWorkWorld(NPC_Info _employee)
     {
         private NPC_Manager Manager=>NPC_Manager.Instance;
@@ -127,6 +134,12 @@ namespace BetterSupermarketTogether
         private bool _following=true,_handoff=false;
         private float _nextFollow,_followProgress,_followBlocked;
         internal List<CompanionStep> Services(Vector3 center)=>ServiceStops(center,new EmployeeNavigation(_employee.gameObject)).ToList();
+        internal void Deliver(CompanionDuty t)=>_goals.Add((t.Rack,t.Pair,t.Product,new Quota{Delivered=1}));
+        private readonly List<(Data_Container Shelf,int Pair,int Product,Quota Quota)> _goals=new();
+        private class Quota { internal int Delivered; }
+        private int Experience()=>0;
+        private int _baseline;
+        private bool Accepts(NPC_Info e,Data_Container rack,int i,int id)=>true;
         private bool Carrying=>_carry?.Picked==true;
         private bool Follow()=>_nextFollow+_followProgress+_followBlocked>=0;
         private string Id(Data_Container s)=>"S"+s.transform.GetSiblingIndex();

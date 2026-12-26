@@ -1,0 +1,40 @@
+# Better Supermarket Together 1.23.0
+
+Windows x64 · Host or solo · English and Traditional Chinese · Unofficial community mod
+
+## Before you load a store
+
+Back up your store and BepInEx/config outside the game directory. Try a spare store first. The host can change shared stock, staffing and store funds. The first occupied slot at position 1 is automatically assigned and renamed DeepSeek 娘. Use F7 to unbind or choose another employee. The name is saved. Check purchasing and spending limits in F10 before you let the shop run.
+
+1. Exit the game. Install [BepInEx 5 x64 for Windows](https://github.com/BepInEx/BepInEx/releases/tag/v5.4.23.2) in the game folder. Start once and exit. Skip this step if BepInEx 5 already works.
+2. In Steam, browse the game's local files. Merge the ZIP's BepInEx folder into the folder containing the game executable. Check for a single `BepInEx/plugins/BetterSupermarketTogether/BetterSupermarketTogether.dll` next to the translation TSV. Avoid nesting BepInEx twice.
+3. Upgrading? Replace the DLL and TSV together. Remove old copies of AutoRestock2230.dll and duplicate mod DLLs. Keep your config and move any old model outside the game. Reconfirm any Harness link separately in each shop.
+4. Host a store. Press F9 for the status report, F10 for settings and F7 for staff. Guests do not need the mod. Agree on automation with other players before hosting.
+
+## Try it offline
+
+Click the employee to assign a job. With empty hands, Left Shift + F6 calls her over. Use F6 while pointing at a shelf or box. F7 also shows work plans, dispatch and the store planner. F8 toggles the overlay. F11 writes detailed diagnostics to BepInEx/LogOutput.log. Review logs for private data before sharing.
+
+## Optional appearance
+
+Tide Star is the only supported model. Close the game and merge the BepInEx folder from [Tide-Star-1.23.0.zip](https://github.com/lolosiyue/better-supermarket-together/releases/download/v1.23.0/Tide-Star-1.23.0.zip) into the game root, replacing any previous model and credits. Only the host sees this appearance. The mod works offline without a model, never downloads one and uses native visuals if the file is missing or fails validation.
+
+`BepInEx/plugins/BetterSupermarketTogether/Companion/DeepSeek-chan.vrm`
+
+40,639,820 bytes · SHA-256 `1ec07b45487a13b0626c807e9b2d49d5ba70685b4985f3a9ef9b04399a512e39`
+
+[溟月 · 上善无形](https://www.bilibili.com/opus/1231977657712771073) · [Maid design · ZipZipPipe](https://t.bilibili.com/1231980045693616162) · [3D · xxxxxxur](https://github.com/xxxxxxur/deepseek-blender-model/tree/c6b79fcc3323fb7882ca00db67ca676098582115) · Tide Star adaptation by lolosiyue · [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)
+
+## Optional Harness connection
+
+Install [dsh-supermarket-bridge 0.7.0](https://github.com/lolosiyue/dsh-supermarket-bridge) separately in DeepSeek Harness. Bind a dedicated session. In F7 press **Connect Harness**, read the prompt and confirm within 15 seconds. Use **Disconnect** to stop the link and reset Think. Local dispatch continues independently.
+
+- The game connects only to the local bridge (HTTP 127.0.0.1 port 18791). It exchanges a store identifier, employee and stock data, events, host name and eligible host T chat. A bound session can use game tools to direct work. Harness stores per-shop memories locally and may send context to your configured model provider. Usage fees may apply.
+- T is still regular multiplayer chat. Keep sensitive information out. Fresh installs show companion replies only to the host. Upgrades keep the existing broadcast preference. In `BepInEx/config/local.supermarkettogether.autorestock2230.cfg` under [Companion] set `GameChatBroadcast = false` for private replies or `GameChat = false` to stop chat forwarding. Disconnect to stop store sharing. This does not erase earlier conversations.
+- **Think** is a separate per-store opt-in. With dispatch, manager assistance and proactive help enabled, it can request up to six additional model decisions per hour. Chat and other events are counted separately.
+
+## Removing the mod
+
+Exit, back up, then move the plugin folder outside BepInEx. Keep your config for rollback. Changes already saved, including names, purchases and demolition, persist. Expanded staff arrays can exceed the base game's load capacity even after dismissals. For a store that used extra slots, restore a pre-mod backup before playing without the mod. If loading fails, do not overwrite the store. Restore the matching mod, config and backup.
+
+Code under MIT. No game assemblies, BepInEx, VRM or Harness plugin included. AI tools contributed code and text. [Source and issues](https://github.com/lolosiyue/better-supermarket-together).

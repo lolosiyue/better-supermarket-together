@@ -49,6 +49,7 @@ internal sealed partial class DeepSeekCompanion
         }
         _plannerChange=change;
         _nextHarnessState=0;
+        if(PartnerActive && (PartnerBusy || !_memory.CareHints || _memory.Partner.Quiet || _mutedDay==game.gameDay))return;
         string intro=change switch {
             "space"=>Local("店長，店面擴建了，我重新排了分區建議。","The layout changed. I checked the departments."),
             "unlock"=>Local("店長，新品可以安排上架了。","New products are available."),

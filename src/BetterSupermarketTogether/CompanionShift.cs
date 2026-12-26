@@ -165,6 +165,13 @@ internal sealed partial class DeepSeekCompanion
         _routineId=_routineQuery=_lastLow=null;_wasQueued=false;
     }
     private JObject ShopState()=>new JObject {
+        ["manager"]=PartnerState(),
+        ["auto_dispatch"]=DispatchEnabled,["dispatch_paused"]=DispatchPaused,["help_enabled"]=Behavior.Help,
+        ["training_tier"]=CompanionTraining.Tier(_memory?.Growth.Days??0),
+        ["days_worked"]=_memory?.Growth.Days??0,["shop_skill_level"]=_memory?.Growth.Level??1,
+        ["care_hints"]=_memory?.CareHints==true,["growth_summary"]=GrowthSummary,
+        ["auto_debris"]=_sweepDebris,["construction"]=BuildSummary,
+        ["supporting"]=SupportTotal,["last_dispatch"]=_dispatchLast?.WireText,
         ["planner_change"]=_plannerChange,["area_patrol"]=AreaActive,["alerts"]=Monitoring,["marked_source"]=WorkWorld.ShelfId(_marked),["waiting"]=WorkWorld.Waiting,
         ["habit_receipts"]=Receipts(),
         ["sales"]=AfterClosing && StatisticsManager.Instance?.productsSold!=null?new JArray(StatisticsManager.Instance.productsSold.Take(4096)):null,
@@ -220,7 +227,7 @@ internal sealed partial class DeepSeekCompanion
             }
             if(!game.isSupermarketOpen)return;
             bool crowded=queue>=4 && free>0;
-            if(crowded && !_wasQueued)CompanionGameChat.Notice(SpeakerName,ModText.Format("有 {0} 人排隊，還有空收銀台，需要我去收銀嗎？",queue));
+            if(crowded && !_wasQueued && (!DispatchEnabled || DispatchPaused || !Behavior.Help))CompanionGameChat.Notice(SpeakerName,ModText.Format("有 {0} 人排隊，還有空收銀台，需要我去收銀嗎？",queue));
             if(low!=null && low!=_lastLow)CompanionGameChat.Notice(SpeakerName,ModText.Format("店長，這些商品缺貨了：{0}",low));
             _wasQueued=crowded;_lastLow=low;
         }

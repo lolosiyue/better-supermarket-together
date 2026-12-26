@@ -56,7 +56,7 @@ internal sealed partial class DeepSeekCompanion
             _avatar.React(3,EyePosition());_returnNodUntil=0;
             _avatar.Face.Express(now,"happy",.72f,2.5f);
         }
-        if(!behavior.Company || !free || FirstPersonController.Instance==null || _area.HasValue && !AfterClosing)return;
+        if(PartnerBusy || DispatchPaused || !behavior.Company || !free || FirstPersonController.Instance==null || _area.HasValue && !AfterClosing)return;
         var player=FirstPersonController.Instance;
         bool close=_moments.Close(now,GameData.Instance.gameDay,AfterClosing,true);
         if(!close && !_moments.TakeReturn(now,true))return;

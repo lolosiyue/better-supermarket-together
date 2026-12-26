@@ -142,6 +142,7 @@ internal static class RestockAssignments
             if (manufacturing)
             {
                 var container = root.transform.GetChild(shelf).GetComponent<ManufacturingContainer>();
+                if(BetterSupermarketPlugin.Instance?.Companion?.ProtectCraft(container)==true)continue;
                 if (container == null || container.standSpot == null || !route.CanReach(container.standSpot.transform.position)) continue;
                 contents = container.productInfoArray;
                 recipes = container.combinableInfoArray;

@@ -46,7 +46,17 @@ internal sealed class CompanionMoments
         if(!closed || !ready || day<=CloseDay || now<_closeAt)return false;
         CloseDay=day;_closeAt=now+30;ClearReturn();return true;
     }
-    internal static bool StepAside(float forward,float side,float distance,float sinceMove)=>
+    // Use movement on the floor. Looking around, head bob and stationary aiming
+    // have no direction of travel, so they cannot be treated as a blocked path.
+    internal static bool StepAside(float dx,float dz,float x,float z)
+    {
+        float travel2=dx*dx+dz*dz;
+        if(!(travel2>.015f && travel2<64f))return false;
+        float ahead=dx*x+dz*z, lateral=dx*z-dz*x;
+        return ahead>0 && ahead*ahead<1.8f*1.8f*travel2 &&
+            lateral*lateral<.65f*.65f*travel2;
+    }
+    internal static bool StaffStepAside(float forward,float side,float distance,float sinceMove)=>
         distance<.85f || forward>0 && forward<1.8f && Math.Abs(side)<.65f && sinceMove>=.55f;
     internal static bool RoundDue(bool enabled,bool open,bool busy,bool idle,float now,float next)=>
         enabled && open && !busy && idle && now>=next;

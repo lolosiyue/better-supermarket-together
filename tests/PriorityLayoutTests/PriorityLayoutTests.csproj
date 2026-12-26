@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../BetterSupermarketTogether.csproj" />
+    <Reference Include="BepInEx" HintPath="$(GameDir)/BepInEx/core/BepInEx.dll" />
     <Reference Include="0Harmony" HintPath="$(GameDir)/BepInEx/core/0Harmony.dll" />
     <Reference Include="Assembly-CSharp" HintPath="$(GameDir)/Supermarket Together_Data/Managed/Assembly-CSharp.dll" />
   </ItemGroup>

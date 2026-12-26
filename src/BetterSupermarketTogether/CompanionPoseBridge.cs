@@ -47,6 +47,11 @@ internal sealed class CompanionPoseBridge
     private readonly List<(Transform Joint,Quaternion BindRotation)> _unmapped=new List<(Transform,Quaternion)>();
     internal CompanionMotionMath.Pose Motion { get; private set; }
 
+    // The spoon tip follows the head, including the tilt during a bite.
+    // VRM +Z is reflected into the Unity head frame.
+    internal Vector3 SpoonTarget(Transform head, float height) =>
+        head.position + head.rotation * (height * new Vector3(0,.014f,-.067f));
+
     internal int Count => _links.Count;
 
     internal static Dictionary<string, Transform> Map(Animator animator, IEnumerable<string> roles, bool upperChest)

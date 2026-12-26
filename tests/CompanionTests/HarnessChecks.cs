@@ -7,8 +7,53 @@ internal static class HarnessChecks
 {
     private static string ThisFile([CallerFilePath] string file = "") => file;
 
+    private static void CheckMeshData(Action<bool, string> check)
+    {
+        static bool Invalid(Action read)
+        {
+            try { read(); return false; }
+            catch (IOException) { return true; }
+        }
+        var u8 = new CompanionMeshAccessor(new byte[]{8,0,1,2,9},1,0,3,0,0,3,5121,1,false);
+        check(u8.Triangles(3).SequenceEqual(new[]{2,1,0}), "8-bit triangle winding");
+        var u16 = new CompanionMeshAccessor(new byte[]{5,9,0,0,3,1,9,9,7,0,9,9,0,0},1,1,12,2,4,3,5123,1,false);
+        check(u16.Triangles(260).SequenceEqual(new[]{0,7,259}), "16-bit indices preserve offsets and stride");
+        var packed = new uint[]{0,256,34612,65537,192,16777217}.SelectMany(x=>BitConverter.GetBytes(x)).ToArray();
+        var u32 = new CompanionMeshAccessor(packed,0,0,24,0,0,6,5125,1,false);
+        check(u32.Triangles(16777218).SequenceEqual(new[]{34612,256,0,16777217,192,65537}),
+              "Tide Star 32-bit triangle indices keep all bits and reverse each face once");
+        check(CompanionMeshAccessor.UsesOutlineCulling(false) && !CompanionMeshAccessor.UsesOutlineCulling(true),
+              "Tide Star culls its reverse shell");
+        check(!CompanionMeshAccessor.NeedsBackfaces(false,false) && !CompanionMeshAccessor.NeedsBackfaces(false,true)
+              && !CompanionMeshAccessor.NeedsBackfaces(true,true) && CompanionMeshAccessor.NeedsBackfaces(true,false),
+              "only two-sided materials on fixed culling shaders need reverse triangles");
+        check(u8.Triangles(3,true).SequenceEqual(new[]{2,1,0,0,1,2}), "8-bit backfaces share the original vertices");
+        check(u16.Triangles(260,true).SequenceEqual(new[]{0,7,259,259,7,0}), "backfaces honour 16-bit offsets and stride");
+        check(u32.Triangles(16777218,true).SequenceEqual(new[]{34612,256,0,16777217,192,65537,0,256,34612,65537,192,16777217}),
+              "fallback reverses each face independently without truncating indices");
+        check(Invalid(()=>u32.Triangles(16777217,true)), "fallback rejects indices outside the mesh");
+        check(Invalid(()=>u32.Triangles(16777217)), "index equal to vertex count rejected");
+        check(Invalid(()=>new CompanionMeshAccessor(packed,0,0,23,0,0,6,5125,1,false)), "truncated index view rejected");
+        check(Invalid(()=>new CompanionMeshAccessor(packed,0,0,24,0,2,6,5125,1,false)), "overlapping index stride rejected");
+        check(Invalid(()=>new CompanionMeshAccessor(packed,0,0,24,0,int.MaxValue-3,int.MaxValue,5125,1,false)),
+              "accessor size overflow cannot wrap around");
+        check(Invalid(()=>new CompanionMeshAccessor(packed,0,0,24,0,0,5,5125,1,false).Triangles(10)),
+              "incomplete triangle rejected");
+        check(Invalid(()=>new CompanionMeshAccessor(packed,0,0,24,0,0,6,5126,1,false).Triangles(10)),
+              "floating point indices rejected");
+        check(Invalid(()=>new CompanionMeshAccessor(packed,0,0,24,0,0,6,5123,1,true).Triangles(10)),
+              "normalized triangle indices rejected");
+        var weights = new CompanionMeshAccessor(new byte[]{0,255,64,0,0,0,255,255},0,0,8,0,0,2,5121,4,true);
+        var colors = new CompanionMeshAccessor(new byte[]{0,0,0xff,0xff,0,0x80,0,0},0,0,8,0,0,1,5123,4,true);
+        check(weights.Read(0,1)==1 && weights.Read(0,2)==64f/255 && colors.Read(0,2)==32768f/65535,
+              "integer normalization for skin and attribute data");
+        check(Invalid(()=>weights.Read(-1,0)) && Invalid(()=>weights.Read(2,0)) && Invalid(()=>weights.Read(0,4)),
+              "invalid component or row rejected");
+    }
+
     internal static void Run(Action<bool, string> check)
     {
+        CheckMeshData(check);
         check(CompanionHarnessClient.TryEndpoint("http://127.0.0.1:8791", out var a) && a.ToString() == "http://127.0.0.1:8791/"
             && CompanionHarnessClient.TryEndpoint("http://localhost:9000/", out _), "loopback http bridge URLs are accepted");
         check(!CompanionHarnessClient.TryEndpoint("https://127.0.0.1:8791", out _) && !CompanionHarnessClient.TryEndpoint("http://192.168.1.5:8791", out _)
@@ -19,6 +64,43 @@ internal static class HarnessChecks
         Directory.CreateDirectory(dir);
         try
         {
+            string path = Path.Combine(dir, "shop.json");
+            var shop = CompanionMemory.Load(path);
+            var consent = new HarnessConsent();
+            check(!shop.HarnessEnabled && !shop.HarnessInitiative, "fresh store stays local");
+            File.WriteAllText(path, "{\"HarnessInitiative\":true,\"EmployeeName\":\"A\",\"OldData\":42}");
+            shop = CompanionMemory.Load(path);
+            check(!shop.HarnessEnabled && !shop.HarnessInitiative && shop.EmployeeName == "A", "legacy initiative is not consent");
+            check(!consent.Toggle(shop, 1) && !shop.HarnessEnabled && consent.Confirming(15.9f), "first click only explains sharing");
+            check(!consent.Toggle(shop, 1.2f) && !shop.HarnessEnabled, "double-click is not informed consent");
+            check(!consent.Toggle(shop, 16) && !shop.HarnessEnabled, "confirmation expires at 15 seconds");
+            consent.Cancel();
+            check(!consent.Toggle(shop, 17) && !shop.HarnessEnabled, "leaving the panel cancels consent");
+            check(consent.Toggle(shop, 18) && shop.HarnessEnabled && !shop.HarnessInitiative, "link alone cannot start initiative");
+            shop.HarnessInitiative = true;
+            shop.Save(path);
+            shop = CompanionMemory.Load(path);
+            check(shop.HarnessEnabled && shop.HarnessInitiative && (int)JObject.Parse(File.ReadAllText(path))["OldData"]==42, "per-shop consent and legacy data survive reload");
+            check(!CompanionMemory.Load(Path.Combine(dir, "other.json")).HarnessEnabled, "new store does not inherit sharing");
+            check(consent.Toggle(shop, 19) && !shop.HarnessEnabled && !shop.HarnessInitiative, "disconnect also revokes initiative");
+            shop.Save(path);
+            check(!CompanionMemory.Load(path).HarnessEnabled && !consent.Confirming(19), "revocation persists");
+            var model = Path.Combine(dir, "DeepSeek-chan.vrm");
+            check(!CompanionModelFile.Available(model) && !File.Exists(model), "missing VRM selects the native appearance without downloading");
+            File.WriteAllText(model, "git-lfs pointer");
+            bool rejected = false;
+            try { CompanionModelFile.ReadVerified(model); } catch (IOException) { rejected = true; }
+            check(rejected, "incomplete model is rejected before parsing");
+            using (var file = File.OpenWrite(model)) file.SetLength(CompanionModelFile.StarBytes);
+            rejected = false;
+            try { CompanionModelFile.ReadVerified(model); } catch (IOException) { rejected = true; }
+            check(rejected, "wrong hash with correct model length is rejected");
+            foreach(int length in new[]{ 33616628, 24758532, 40786128, CompanionModelFile.StarBytes-1, CompanionModelFile.StarBytes+1 }) {
+                using(var file=File.OpenWrite(model)) file.SetLength(length);
+                rejected=false;
+                try { CompanionModelFile.ReadVerified(model); } catch(IOException){rejected=true;}
+                check(rejected, "unrecognized VRM rejected before loading: "+length);
+            }
             string tokenFile = Path.Combine(dir, "token");
             check(CompanionHarnessClient.ReadToken(tokenFile) == null, "missing token file is reported as no token");
             File.WriteAllText(tokenFile, " short ");

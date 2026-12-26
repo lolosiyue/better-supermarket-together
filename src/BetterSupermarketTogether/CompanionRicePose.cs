@@ -57,7 +57,7 @@ internal sealed class CompanionRicePose : IDisposable
         _bridge.PoseHand(false,bowl-support,weight,up,right+.9f*forward,.11f);
         _bowl.position=_human["leftHand"].position+support;
         _bowl.rotation=Quaternion.LookRotation(forward,up);
-        var lips=head.position+_height*(.094f*forward-.023f*up);
+        var lips=_bridge.SpoonTarget(head,_height);
         var bite=Vector3.Lerp(bowl+_height*(.032f*up+.011f*right),lips,lift);
         var dir=Vector3.Lerp(-.125f*right-.068f*up-.038f*forward,-.101f*right-.012f*up-.109f*forward,lift).normalized;
         var grip=_height*(.064f*up-.022f*right+.015f*forward);

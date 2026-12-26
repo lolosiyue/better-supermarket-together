@@ -6,6 +6,12 @@
     <GameDir Condition="'$(GameDir)' == ''">$(SUPERMARKET_TOGETHER_DIR)</GameDir>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../src/BetterSupermarketTogether/CompanionAisles.cs" />
+    <Compile Include="../../src/BetterSupermarketTogether/CompanionPartnerPolicy.cs" />
+    <Compile Include="../../src/BetterSupermarketTogether/CompanionGrowth.cs" />
+    <Compile Include="../../src/BetterSupermarketTogether/CompanionDispatchPolicy.cs" />
+    <Compile Include="../../src/BetterSupermarketTogether/CompanionInitiativePolicy.cs" />
+    <Compile Include="../../src/BetterSupermarketTogether/CompanionDutyPolicy.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/CompanionCarry.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/CompanionOrders.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/CompanionRounds.cs" />

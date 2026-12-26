@@ -171,10 +171,11 @@ internal sealed partial class DeepSeekCompanion
             _area=aim.Floor.Value;_areaDay=GameData.Instance.gameDay;_nextRound=0;
             return "營業時有空就巡視此處周圍 12 公尺，打烊後停止。";
         }
-        if(action=="report" || action=="shortages")return Report(action=="shortages");
+        if(action=="report" || action=="shortages"){PartnerReport();return Report(action=="shortages");}
         if(action=="monitor_on" || action=="monitor_off")
         {
             _monitor=action=="monitor_on";
+            PartnerQuiet(!_monitor);
             _mutedDay=_monitor?-1:GameData.Instance.gameDay;
             _nextAlert=0;
             return Monitoring?"已開啟本次值班提醒。":"已關閉本次值班提醒。";
@@ -192,23 +193,35 @@ internal sealed partial class DeepSeekCompanion
             _marked=shelf;return new ModText.Message("搬貨來源 {0}",id);
         }
         if(action=="return" || action=="follow" || action=="fetch_box")return AssistantTask(action,query);
-        if(action=="give_box")return world.Redirect("give",default);
+        if(action=="give_box"){if(CompanionWorkWorld.Player?.equippedItem==0)ManualBoxControl();return world.Redirect("give",default);}
         if(action=="drop_box" || action=="deliver_list")
         {
             if(!aim.Floor.HasValue)return "請先瞄準可行走的地面。";
-            if(action=="drop_box")return world.Redirect("drop",aim.Floor.Value);
+            if(action=="drop_box"){ManualBoxControl();return world.Redirect("drop",aim.Floor.Value);}
         }
-        if(action=="come" && world.HasBox)return world.Redirect("hold",default);
+        if(action=="come" && world.HasBox){ManualBoxControl();return world.Redirect("hold",default);}
         if(action=="stay" || action=="wait_here" || action=="come")
         {
             Vector3 point=_bound.transform.position;
             if(action=="come")
             {
                 var player=FirstPersonController.Instance;if(player==null)return "指定位置無法到達。";
-                point=player.transform.position-player.transform.forward*1.2f+player.transform.right*.8f;
+                var host=player.transform;
+                var route=new EmployeeNavigation(_bound.gameObject);
+                bool Spot(float forward,float side,out Vector3 sampled)
+                {
+                    var candidate=host.position+host.forward*forward+host.right*side;
+                    return route.TrySample(candidate,out sampled) &&
+                        (sampled-candidate).sqrMagnitude<.25f && route.CanReach(sampled) &&
+                        route.CanTravel(host.position,sampled) &&
+                        Visible(EyePosition(),sampled+Vector3.up*1.25f,player);
+                }
+                if(!Spot(1.85f,.35f,out point) && !Spot(1.55f,-.85f,out point) &&
+                    !Spot(1.55f,.85f,out point) && !Spot(0,1.65f,out point) &&
+                    !Spot(0,-1.65f,out point))return "指定位置無法到達。";
             }
             else if(action=="wait_here" && aim.Floor.HasValue)point=aim.Floor.Value;
-            if(world.HasBox)return world.Redirect("wait",point);
+            if(world.HasBox){ManualBoxControl();return world.Redirect("wait",point);}
             if(BoxPending)return "已有取箱任務，請先上架或停止計畫。";
             return RunOne(new CompanionOrder{To="wait",Point=point});
         }

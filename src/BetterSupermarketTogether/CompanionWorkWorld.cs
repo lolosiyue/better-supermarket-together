@@ -22,6 +22,10 @@ internal sealed partial class CompanionWorkWorld : ICompanionWorkWorld
     private readonly List<Goal> _goals = new List<Goal>();
     private NPC_Info _employee;
     private int? _originalRole;
+    internal int? SavedOriginal=>_step?.Order is DemolitionJob && !_externalOverride && _employee!=null &&
+        _employee.taskPriority==_expectedRole?_originalRole:SupportOriginal;
+    internal int? SupportOriginal=>_step?.Support==true && !_externalOverride && _employee!=null &&
+        _employee.taskPriority==_expectedRole?_originalRole:null;
     private CompanionStep _step;
     private CompanionResearch _research;
     private CompanionCarry _carry;
@@ -39,6 +43,7 @@ internal sealed partial class CompanionWorkWorld : ICompanionWorkWorld
         string id=string.Equals(query?.Trim(),"selected",StringComparison.OrdinalIgnoreCase)?SelectedShelf:query?.Trim().ToUpperInvariant();
         var shelf=Find(id);
         if(shelf==null)return "請指向一般商品貨架。";
+        _carry.RequiredPair=null;
         var result=_carry.Place(_employee,shelf,id);
         if(_carry.ShelfId!=null && _order!=null)_order.Set("hold",default);
         return result;
@@ -85,7 +90,8 @@ internal sealed partial class CompanionWorkWorld : ICompanionWorkWorld
     internal static bool Accepts(NPC_Info employee,Data_Container shelf,int pair,int product)
     {
         var world=For(employee);
-        return world?.Matches(employee)!=true || world.Allows(shelf,pair,product);
+        if(world?.Matches(employee)==true && world.Targeted)return world.Allows(shelf,pair,product);
+        return BetterSupermarketPlugin.Instance?.Companion?.LeaveSpace(shelf,pair)!=true;
     }
     internal bool Matches(NPC_Info employee) => employee!=null && employee==_employee;
     public bool Safe
@@ -180,7 +186,7 @@ internal sealed partial class CompanionWorkWorld : ICompanionWorkWorld
                 .OrderBy(x=>(double)(int)x["count"]/Math.Max(1,(int)x["capacity"])).Take(20)),
             ["catalog_hint"]="inspect_shop(query, offset) searches names, exact product IDs or shelf IDs; 20 rows/page. IDs expire when the shop reloads. Ordinary retail shelves only." };
     }
-    internal CompanionStep FindHelpingTask()
+    internal CompanionStep FindHelpingTask(CompanionGrowth growth=null)
     {
         if(_employee==null || Shelves==null)return null;
         var route=new EmployeeNavigation(_employee.gameObject);
@@ -195,17 +201,29 @@ internal sealed partial class CompanionWorkWorld : ICompanionWorkWorld
             for(int p=0;p+1<a.Length;p+=2)
                 if(a[p]>=0 && a[p+1]>0 && !sources.Contains(SmarterRestockerTaskPatch.SlotKey(child.GetSiblingIndex(),p)))available.Add(a[p]);
         }
-        CompanionStep best=null;float distance=12*12;
+        // Leave matching space for the box the host is already carrying.
+        var player=growth?.Level>=3?Player:null;
+        if(player!=null && player.isLocalPlayer && player.equippedItem==1 && player.extraParameter2>0)
+            available.Remove(player.extraParameter1);
+        CompanionStep best=null;float distance=12*12;int bestPriority=-1;
         foreach(Transform child in Shelves)
         {
             if(occupied.Contains(child.GetSiblingIndex()))continue;
             var shelf=child.GetComponent<Data_Container>();var a=shelf?.productInfoArray;
             if(a==null || shelf.standSpot==null)continue;
             float d=(child.position-_employee.transform.position).sqrMagnitude;
-            if(d>distance || !route.CanReach(shelf.standSpot.transform.position))continue;
+            if(d>12*12 || shelf.isBroken || !shelf.isServer || !route.CanReach(shelf.standSpot.transform.position))continue;
             for(int p=0;p+1<a.Length;p+=2)
-                if(available.Contains(a[p]) && a[p+1]>=0 && a[p+1]<Manager.GetMaxProductsPerRow(child.GetSiblingIndex(),a[p]))
-                {best=new CompanionStep{Kind="restock",Shelf=Id(shelf),Product=a[p],RowPair=p,OneDelivery=true};distance=d;break;}
+            {
+                if(!available.Contains(a[p]) || a[p+1]<0 || !Accepts(_employee,shelf,p,a[p]))continue;
+                int capacity=Manager.GetMaxProductsPerRow(child.GetSiblingIndex(),a[p]);
+                if(a[p+1]>=capacity)continue;
+                int priority=growth?.RestockPriority(a[p],a[p+1],capacity)??0;
+                if(priority<bestPriority || priority==bestPriority && d>=distance && best!=null)continue;
+                best=new CompanionStep{Kind="restock",Shelf=Id(shelf),Product=a[p],RowPair=p,OneDelivery=true};
+                bestPriority=priority;distance=d;
+                if(growth==null || growth.Level<3)break;
+            }
         }
         return best;
     }
@@ -249,6 +267,17 @@ internal sealed partial class CompanionWorkWorld : ICompanionWorkWorld
     internal ModText.Message Validate(List<CompanionStep> steps)
     {
         if (!steps.Any(x => x.Kind == "restock")) return null;
+        // A single internal row already has a live ID. Avoid building the full JSON catalogue twice.
+        if(steps.Count==1 && steps[0].OneDelivery && steps[0].Shelf!=null &&
+            steps[0].RowPair is int pair && steps[0].Product is int id)
+        {
+            var rack=Find(steps[0].Shelf);
+            if(rack==null || rack.isBroken || !rack.isServer || rack.transform.parent!=Shelves ||
+                !CompanionPartnerPolicy.Ready(rack.productInfoArray,pair,id) ||
+                Manager.GetMaxProductsPerRow(rack.transform.GetSiblingIndex(),id)<=rack.productInfoArray[pair+1])
+                return "目標商品列已失效。";
+            return null;
+        }
         Rows(null); // Register all current shelf identities before accepting any plan.
         foreach(var step in steps.Where(x=>x.Kind=="restock"))
         {
@@ -261,7 +290,7 @@ internal sealed partial class CompanionWorkWorld : ICompanionWorkWorld
     public ModText.Message Start(CompanionStep step)
     {
         if(_employee==null || Manager==null || !Manager.isServer)return "員工目前不可用。";
-        _order=step.Order as CompanionOrder;
+        _order=step.Order is DemolitionJob?new CompanionOrder{To="demolition"}:step.Order as CompanionOrder;
         if(_order!=null)_order.Set(_order.To,_order.Point);
         if(step.Kind=="carry" || _order?.From=="warehouse")
         {
@@ -332,6 +361,7 @@ internal sealed partial class CompanionWorkWorld : ICompanionWorkWorld
         if(_employee.taskPriority==role)RestockAssignments.ForgetTask(_employee);
         return _employee.taskPriority==role;
     }
+    internal long InitialXp=>_baseline;
     private long Experience()
     {
         if(_employee==null)return 0;
@@ -352,11 +382,13 @@ internal sealed partial class CompanionWorkWorld : ICompanionWorkWorld
         detail=null;
         if(_employee==null || _employee.employeeDismissed){detail="員工目前不可用。";return CompanionProgress.Failed;}
         if(_employee.taskPriority!=_expectedRole){if(!_externalOverride)_externalEvent=true;_externalOverride=true;detail="職務已由其他介面更改。";return CompanionProgress.Failed;}
+        if(step.Order is DemolitionJob construction)return BuildTick(construction,out detail);
         if(_order!=null || step.Kind=="carry")
         {
             // The walk to either rack does not count against the follow timeout.
             if(_carry==null || !_carry.Picked || _carry.ShelfId!=null || _order!=null && _order.To!="hold"){_followProgress=Time.time;_nextFollow=0;_followBlocked=0;}
             bool collecting=_carry!=null && !_carry.Picked;
+            if(_order?.From=="carton")return TakeCarton(out detail);
             var progress=_order!=null?OrderTick(out detail):_carry.Poll(_employee,Follow,out detail);
             if(collecting && _carry.Picked)PickupObserved?.Invoke(_carry.Product);
             return progress;
@@ -364,7 +396,7 @@ internal sealed partial class CompanionWorkWorld : ICompanionWorkWorld
         if(step.Kind=="research") return _research.Poll(_employee,elapsed,out detail);
         if(step.Kind=="work")
         {
-            if(step.Completion=="duration" && elapsed>=step.Seconds || step.Completion=="one_cycle" && Experience()>_baseline)return CompanionProgress.Complete;
+            if(step.Completion=="duration" && elapsed>=step.Seconds || (step.Completion=="one_cycle" || step.Support) && Experience()>_baseline)return CompanionProgress.Complete;
             if(step.Completion=="one_cycle" && elapsed>900){detail="十五分鐘內沒有確認完成一輪工作。";return CompanionProgress.Failed;}
             return CompanionProgress.Running;
         }
@@ -414,6 +446,23 @@ internal sealed partial class CompanionWorkWorld : ICompanionWorkWorld
         {detail="補貨停滯：請檢查庫存、路徑及占用。";return CompanionProgress.Failed;}
         return CompanionProgress.Running;
     }
+    internal bool CompanionEscort;
+    internal void FaceHostAtRest(Vector3 host)
+    {
+        if(!CompanionEscort || !_following || _employee==null || _employee.employeeDismissed ||
+            _externalOverride || _handoff || Remodel || _employee.taskPriority!=_expectedRole ||
+            !(_step?.Kind=="follow" || Waiting && _order.Arrived ||
+              HasBox && (_order==null || _order.To=="hold")))return;
+        var agent=_employee.GetComponent<NavMeshAgent>();
+        if(agent==null || !agent.enabled || !agent.isOnNavMesh || !agent.isStopped ||
+            agent.pathPending || agent.hasPath || agent.velocity.sqrMagnitude>.01f)return;
+        var body=_employee.transform;
+        Vector3 toHost=host-body.position;toHost.y=0;
+        if(toHost.sqrMagnitude<.36f || toHost.sqrMagnitude>12.25f)return;
+        var target=Quaternion.LookRotation(toHost,Vector3.up);
+        if(Quaternion.Angle(body.rotation,target)>3f)
+            body.rotation=Quaternion.RotateTowards(body.rotation,target,135f*Time.deltaTime);
+    }
     private bool Follow()
     {
         float now=Time.time;if(now<_nextFollow)return true;_nextFollow=now+.5f;
@@ -423,19 +472,24 @@ internal sealed partial class CompanionWorkWorld : ICompanionWorkWorld
         {
             var route=new EmployeeNavigation(_employee.gameObject);
             var host=player.transform;
-            if((host.position-_hostPosition).sqrMagnitude>.015f){_hostMoved=now;_hostPosition=host.position;}
-            if(route.IsNear(host.position,FollowDistance))
+            Vector3 travel=host.position-_hostPosition;travel.y=0;
+            if(travel.sqrMagnitude>.015f){_hostMoved=now;_hostPosition=host.position;}
+            if(route.IsNear(host.position,Remodel?5f:FollowDistance))
             {
                 _followBlocked=0;_followProgress=now;
                 var offset=_employee.transform.position-host.position;
-                float side=Vector3.Dot(offset,host.right);
                 if(now<_yieldUntil && (agent.pathPending || agent.hasPath))return true;
-                if(CompanionMoments.StepAside(Vector3.Dot(offset,host.forward),side,offset.magnitude,now-_hostMoved))
+                bool blocked=CompanionEscort
+                    ? CompanionMoments.StepAside(travel.x,travel.z,offset.x,offset.z)
+                    : CompanionMoments.StaffStepAside(Vector3.Dot(offset,host.forward),Vector3.Dot(offset,host.right),offset.magnitude,now-_hostMoved);
+                if(Remodel ? offset.sqrMagnitude<6.25f : blocked)
                 {
-                    var beside=host.position-host.forward*.45f;
-                    var shift=host.right*(side<0?-1.45f:1.45f);
+                    var heading=CompanionEscort && !Remodel ? travel.normalized : host.forward;
+                    var right=Vector3.Cross(Vector3.up,heading);
+                    var beside=host.position-heading*(Remodel?2.25f:.45f);
+                    var shift=right*(Vector3.Dot(offset,right)<0?-1.45f:1.45f);
                     bool Clear(Vector3 p)=>route.TrySample(p,out var q) && (q-host.position).sqrMagnitude>1.15f &&
-                        (q-p).sqrMagnitude<.36f && route.IsNear(q,3.2f) && route.MoveTo(q);
+                        (q-p).sqrMagnitude<.36f && route.IsNear(q,Remodel?7f:3.2f) && route.MoveTo(q);
                     if(Clear(beside+shift) || Clear(beside-shift)){_yieldUntil=now+1.65f;return true;}
                 }
                 if(!agent.isStopped || agent.hasPath){agent.isStopped=true;agent.ResetPath();}
@@ -443,9 +497,22 @@ internal sealed partial class CompanionWorkWorld : ICompanionWorkWorld
             }
             if(Vector3.SqrMagnitude(_employee.transform.position-_followPosition)>.04f){_followPosition=_employee.transform.position;_followProgress=now;}
             if(now-_followProgress>45)return false;
-            float scale=FollowDistance/3.5f;
-            Vector3 target=player.transform.position-player.transform.forward*2f*scale+player.transform.right*1.2f*scale;
-            if(route.MoveTo(target) || route.MoveTo(player.transform.position)){_followBlocked=0;return true;}
+            bool running=now-_hostMoved<.6f && (_employee.transform.position-host.position).sqrMagnitude>25;
+            if(running)_nextFollow=now+.2f;
+            float scale=Remodel?1.6f:running?.65f:FollowDistance/3.5f;
+            // Approach along the current path instead of orbiting an idle host's camera.
+            Vector3 target;
+            if(CompanionEscort && !Remodel)
+            {
+                _nextFollow=now+.2f;
+                // The near-path check above stops her before the host. Aim for the
+                // host's own tile at rest so walls cannot trap her on the wrong side.
+                target=host.position;
+                if(travel.sqrMagnitude>.015f)target-=travel.normalized*1.2f*scale;
+            }
+            else target=host.position-host.forward*2f*scale+host.right*1.2f*scale;
+            if(route.MoveTo(target) || !Remodel && target!=host.position && route.MoveTo(host.position))
+            {_followBlocked=0;return true;}
         }
         if(_followBlocked==0)_followBlocked=now;
         return now-_followBlocked<30;
@@ -520,13 +587,28 @@ internal static class CompanionExternalPriority
     private static void Prefix(int __0) { BetterSupermarketPlugin.Instance?.Companion?.ExternalRoleChange(__0); }
 }
 
+// A preset may deliberately select the same role that a helper temporarily holds.
+// Only the slots actually supplied by this preset belong to the player.
+[HarmonyPatch(typeof(NPC_Manager),"UserCode_CmdLoadPrioritiesLayout__Int32[]")]
+internal static class CompanionExternalLayout
+{
+    private static void Prefix(NPC_Manager __instance,int[] __0)
+    {
+        var companion=BetterSupermarketPlugin.Instance?.Companion;
+        if(companion==null || !__instance.isServer || __instance.numberOfHiredEmployees==0 ||
+            __instance.priorityArray==null || __0==null)return;
+        int end=Math.Min(__instance.priorityArray.Length,__0.Length);
+        for(int i=0;i<end;i++)companion.ExternalRoleChange(i);
+    }
+}
+
 [HarmonyPatch(typeof(NPC_Manager),"UserCode_CmdChangeAllEmployeePriorities__Int32")]
 internal static class CompanionExternalAllPriorities
 {
     private static void Prefix()
     {
         var companion=BetterSupermarketPlugin.Instance?.Companion;
-        if(companion!=null) { companion.AssistantStaff.External(-1);companion.StaffWorld.ExternalChange(-1);companion.ExternalRoleChange(companion.BoundIndex); }
+        if(companion!=null) { companion.PauseDispatch();companion.AssistantStaff.External(-1);companion.StaffWorld.ExternalChange(-1);companion.ExternalRoleChange(companion.BoundIndex); }
     }
 }
 

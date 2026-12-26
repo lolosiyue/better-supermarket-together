@@ -19,7 +19,7 @@ public class BetterSupermarketPlugin : BaseUnityPlugin
 
 	public const string PluginName = "Better Supermarket Together";
 
-	public const string PluginVersion = "1.15.3";
+	public const string PluginVersion = "1.23.0";
 
     internal DeepSeekCompanion Companion { get; private set; }
 
@@ -585,12 +585,12 @@ public class BetterSupermarketPlugin : BaseUnityPlugin
 			ManufacturingBase instance7 = ManufacturingBase.Instance;
 			if (instance6 != null && instance7 != null)
 			{
-				_nextProdTime = Time.unscaledTime + Mathf.Max(2f, _checkIntervalSeconds.Value);
+				_nextProdTime = Time.unscaledTime + ProductionAutomation.ScanSeconds;
 				try
 				{
 					ProductionAutomation.QueueThreshold = _productionQueueThreshold.Value;
                     ProductionAutomation.OnlyShelfRecipes = _productionOnlyShelfRecipes.Value;
-					ProductionAutomation.Run(instance6, instance3.GetComponent<ManagerBlackboard>(), _productionAutoQueue.Value ? 2 : 0, _productionAutoTray.Value ? 3 : 0, _notifications.Value);
+					ProductionAutomation.Run(instance6, instance3.GetComponent<ManagerBlackboard>(), _productionAutoQueue.Value ? ProductionAutomation.BatchLimit : 0, _productionAutoTray.Value ? ProductionAutomation.TrayPerTable : 0, _notifications.Value);
 				}
 				catch (Exception ex3)
 				{

@@ -1,6 +1,50 @@
 # Better Supermarket Together
 
-**1.15.3｜搬貨與換日**
+**1.23.0｜星飾版 Tide Star**
+
+[安裝、升級、存檔及選用模型指南](docs/INSTALL.zh-TW.md) · [English](docs/INSTALL.en.md)
+
+主包提供 MOD、翻譯、授權及指南。以原生員工離線工作。每家店首次連接 Harness 須在 F7 確認，自主思考另行開啟。使用過額外員工名額的存檔請先閱讀移除說明。
+
+**1.22.1｜跟隨時可以停下來看她**
+
+原地轉動視角時，DeepSeek 娘會留在原處。空手時按左 Shift + F6，她會優先走到你前方等候。
+
+**1.22.0｜Harness 自主思考**
+
+搭配 dsh-supermarket-bridge 0.7.0。綁定後可主動選擇下一項工作重點、優先商品或找店長說一句話。F7 可切換「自主思考」。1.23.0 起預設關閉，開啟後每小時最多新增 6 輪模型決策。[設定及限制](docs/DEEPSEEK-COMPANION.md)
+
+**1.21.0｜自主值班**
+
+不用下指令，DeepSeek 娘有空時會自己巡查全店、補貨、維修、清理垃圾並協調支援。F7 可查看已核對的工作結果。[自主值班規則](docs/DEEPSEEK-COMPANION.md)
+
+**1.20.0｜店長協作**
+
+DeepSeek 娘會依本店近 14 天的派工和實際工作進度調整支援。新品位置留給你選，擺好再接手補貨。F7 可查看待首擺清單與異常，切換協作和提醒。[操作與學習規則](docs/DEEPSEEK-COMPANION.md)
+
+**1.19.0｜DeepSeek 娘七項職能與金星養成**
+
+房主綁定的同伴可透過出勤、親自工作及觀摩派工累積經驗與金星。打烊時結算，原版員工面板顯示加成後的能力，F7 顯示各項進度。換綁後原員工卸下加成。[成長規則與里程碑](docs/DEEPSEEK-COMPANION.md)
+
+**1.18.0｜拆柱樑與自動清碎片**
+
+F7 可單獨開啟「自動清碎片」，你負責敲，她清理建築碎片。在經典或廣場地圖，可先按「拆除預覽」查看柱樑數量與費用，再按「確認付費拆除」交給她施工。施工會永久改變店面並花費原版店款。詳見[操作、停止與成就條件](docs/DEEPSEEK-COMPANION.md)。
+
+**1.17.0｜一起工作的日子**
+
+同伴從實際出勤累積經驗。第 3 天開始辨認常忙的時段，也能在你拿著貨箱找位置時提示方向。第 7 天會優先照顧常缺的商品。F7 可查看進度與尖峰時段，亦可獨立關閉「貼心提醒」。詳見[成長與調度](docs/DEEPSEEK-STAFF-COMMANDS.md)。
+
+**1.16.0｜DeepSeek 娘自主調度**
+
+營業時，DeepSeek 娘會觀察排隊、故障、網購、生產、缺貨和待入倉的貨箱，自己補位或安排同事短期支援。每店預設開啟，可在 F7 查看原因或關閉。自動派工在房主的 MOD 內完成，無需連線。詳見[自主調度與員工指令](docs/DEEPSEEK-STAFF-COMMANDS.md)。
+
+**1.15.4｜多台並行生產**
+
+房主啟用自動排產後，每 3 秒檢查一次成品備貨，與採購間隔分開。每輪最多新增 50 單，優先讓每台空閒機器開始一個配方，餘單交給中央看板。啟用自動補料時，每台未由員工接手且尚未備齊的工作台每輪最多補 3 件原料。
+
+按 F11 查看日誌的 PRODUCTION 摘要。idle 是當下空閒的機台數，deskWaiting 是中央看板尚未分派的單數。看板清空後，仍可從各台的 queued 和 readyOrProducing 查看待做及備妥或生產中的工作。
+
+**搬貨與換日**
 
 同伴會跳過損壞或資料不完整的貨架。上架失敗時，未放完的商品會留在手上，可另選貨架。只有成功放貨才會增加補貨經驗。透過 Harness 換日須等到 22:30 且遊戲已打烊。
 
@@ -36,13 +80,13 @@ MOD 內建本機 HTTP 用戶端。[DeepSeek Harness 插件](https://github.com/l
 
 好感及商店記事改由 Harness 插件 0.5.0 管理。舊版用戶請參考[搬移說明](https://github.com/lolosiyue/dsh-supermarket-bridge#readme)。
 
-房主在遊戲原生聊天送出的普通文字會同步到[已綁定的 Harness 對話](https://github.com/lolosiyue/dsh-supermarket-bridge#readme)，無須加 @。F7 可查看連線狀態、綁定員工、選取貨架和停止計畫。聊天不需先綁定員工，派工才需要。多人房內，原生聊天和預設的同伴回覆都會公開顯示。
+F7 同意連線後，房主的普通 T 文字會同步到已綁定的 Harness 對話，聊天無須加 @ 或綁定員工。T 仍是公開聊天。新安裝的同伴回覆預設只給房主看，升級保留 GameChatBroadcast 設定。
 
 [English](README.en.md) · 繁體中文
 
 為 **Supermarket Together** 製作的 BepInEx 5 生活品質插件，集中處理自動補貨、生產、倉庫整理、定價、促銷、清潔及員工管理。前身為 **AutoRestock2230**。
 
-同伴可套用附帶的 DeepSeek 娘 3D 模型。模型採獨立非商業授權。詳見[同伴設定與模型署名](docs/DEEPSEEK-COMPANION.md)。
+選用 [Tide Star 星飾模型包](https://github.com/lolosiyue/better-supermarket-together/releases/download/v1.23.0/Tide-Star-1.23.0.zip)。僅支援本版模型，另採非商業授權。詳見[安裝及署名](docs/INSTALL.zh-TW.md)。
 
 本 MOD **固定只有房主可使用**，單人遊戲也屬於房主。其他玩家不需安裝；即使安裝，加入別人的房間時也不會啟用自動化、插件介面、快捷鍵或翻譯覆蓋。房主修改的遊戲狀態仍透過遊戲原生多人同步傳給其他玩家。
 
@@ -57,7 +101,7 @@ MOD 內建本機 HTTP 用戶端。[DeepSeek Harness 插件](https://github.com/l
 | 聰明補貨 | 普通商品與生產成品都採用同一貨架一次一名補貨員，涵蓋領任務、取貨、走往貨架、補貨間隔及剩貨轉架。完成或取消任務後釋放占用，沒有可用任務時等待；保留優先補缺貨比例高的貨架與清空剩量較少箱子的選擇。 |
 | 倉庫集中擺放 | 員工放箱入倉時，優先選擇已存放同種商品的架子，減少分散存放。 |
 | 夜間倉庫整理 | 打烊後將同種商品集中到主要存放架。預設 23:00 執行，每晚最多搬移 30 箱，可自行調整。 |
-| 自動生產排程 | 以成品倉庫＋地上／手持成品箱的備用庫存判斷，**不把銷售貨架上的商品算成備貨**。透過中央生產看板排程，再由遊戲分配到工作台；沒有看板時才直接排工作台。預設只補銷售貨架指定的配方，包含已售罄但保留標籤的貨架。同種產品的客製變體分開計算庫存；歷史配方及舊箱子不會單獨成為補產目標。 |
+| 自動生產排程 | 以成品倉庫＋地上／手持成品箱的備用庫存判斷，**不把銷售貨架上的商品算成備貨**。優先分配給空閒工作台，剩餘工作交給中央生產看板。沒有看板時，每台最多保留 3 個排隊項目。預設只補銷售貨架指定的配方，包含已售罄但保留標籤的貨架。同種產品的客製變體分開計算庫存；歷史配方及舊箱子不會單獨成為補產目標。 |
 | 自動補入生產原料 | 從一般倉庫取用基礎及客製配方所需的原料，加入工作台托盤；實際生產沿用遊戲的生產員工與工作台。 |
 | 自動定價 | 需先解鎖 **MART OS 2.0**。未解鎖時開關鎖定、狀態顯示原因，即使設定檔啟用也不會調價。解鎖後每天指定時間依目前進貨成本更新已解鎖商品的售價，也會在解鎖商品後重新評估。預設售價為成本的 200%，可調整倍率及小數處理。 |
 | 自動促銷 | 每天從符合最低庫存的商品中選擇促銷品；可使用庫存與近期銷量估計滯銷程度，沒有銷量資料時退回庫存排序。預設折扣 15%。 |
@@ -192,7 +236,7 @@ NeutralEnglishNames = Alex Morgan,Taylor Reed,Jordan Parker
 ./package.ps1 -GameDir 'D:\SteamLibrary\steamapps\common\Supermarket Together'
 ```
 
-打包前先執行 `./download-model.ps1` 取得已核對雜湊的模型。`./package.ps1` 會編譯 MOD 並產生 `artifacts/BetterSupermarketTogether-1.15.3.zip`。若要一併打包 Harness 插件及執行跨倉庫連線測試，請先執行 `git submodule update --init -- harness-bridge`。未下載子模組時只打包 MOD。設定 `SUPERMARKET_TOGETHER_DIR` 後可省略 `-GameDir`。
+PowerShell 7 執行 ./package.ps1，預設只產生主包，不需模型或插件。另打包插件時先執行 git submodule update --init -- harness-bridge，再加上 -WithSeparateBridge。 Output → artifacts/BetterSupermarketTogether-1.23.0-Nexus.zip + SHA-256.
 
 ## 使用範圍與目前狀態
 
@@ -204,3 +248,4 @@ NeutralEnglishNames = Alex Morgan,Taylor Reed,Jordan Parker
 
 本專案為非官方模組，與遊戲開發商沒有隸屬關係。程式碼採用 [MIT License](LICENSE)。版本變更見 [CHANGELOG.md](CHANGELOG.md)。
 
+若要另建星飾包，先執行 ./download-model.ps1，再以 ./package.ps1 -WithTideStar 打包。

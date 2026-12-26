@@ -17,6 +17,7 @@ internal sealed class CompanionFacePolicy
     private double _baseIntensity, _eventIntensity, _eventUntil = double.NegativeInfinity, _talkUntil = double.NegativeInfinity;
     private double _nextSyllable, _visemeTarget, _nextBlink = -1, _blinkStart = -1, _blinkScale = 1;
     private bool _double;
+    private double _targetLeft, _targetUp, _lookLeft, _lookUp;
     internal bool Tired;
     internal const double EmotionRate = 3, MouthRate = 18, TalkingEmotionCap = .5, Close = .06, Hold = .03, Open = .10;
 
@@ -39,8 +40,32 @@ internal sealed class CompanionFacePolicy
     internal bool Talking(double now) => now < _talkUntil;
     internal void Reset()
     {
+        ClearGaze();
         Array.Clear(_emotion, 0, _emotion.Length); Array.Clear(_mouth, 0, _mouth.Length);
         _base = _event = _viseme = -1; _eventUntil = _talkUntil = double.NegativeInfinity; _nextBlink = _blinkStart = -1;
+    }
+
+    internal void ClearGaze() => _targetLeft = _targetUp = _lookLeft = _lookUp = 0;
+
+    // The input is the normalised head-local direction to the visible player.
+    // Suppress the far periphery and limit diagonals to a single cornea radius.
+    internal void LookAt(double left=0, double up=0, double forward=0, double attention=0)
+    {
+        _targetLeft = _targetUp = 0;
+        if (!(forward > .32 && forward <= 1.001 && Math.Abs(left) <= 1.001 &&
+              Math.Abs(up) <= 1.001 && attention > 0 && attention <= 1.001)) return;
+        double x = 2.05 * left, y = 1.9 * up;
+        double gain = Clamp01((forward - .32) * 4) * Clamp01(attention * 2.5) / Math.Max(1, Math.Sqrt(x*x + y*y));
+        _targetLeft = x * gain;
+        _targetUp = y * gain;
+    }
+
+    internal static double SmilingEyes(double smile)
+    {
+        // A friendly expression keeps eye contact. Only a broad grin closes the eyes.
+        double x = Clamp01(smile), t = Clamp01((x - .81) / .13);
+        double soft = .35 * x * x;
+        return soft + (1 - soft) * t * t * (3 - 2 * t);
     }
 
     internal IReadOnlyDictionary<string, double> Update(double now, double dt, CompanionMotionMath.Pose pose=default)
@@ -59,7 +84,8 @@ internal sealed class CompanionFacePolicy
         }
         // VRM "blend" override: strong emotions (closed happy eyes, open surprised mouth) damp blink and speech.
         double expressive = Clamp01(sum);
-        _output["blink"] = Blink(now) * (1 - expressive);
+        double blink = Blink(now);
+        _output["blink"] = blink * (1 - expressive);
         _output["blinkLeft"] = 0; _output["blinkRight"] = 0;
         if (talking && now >= _nextSyllable)
         {
@@ -99,6 +125,28 @@ internal sealed class CompanionFacePolicy
             _output["aa"]+=pose.Mouth;
             _output["ou"]+=pose.Chew;
         }
+        // Do not stack two closed lids. Preserve the independent blink while smiling.
+        double room = Clamp01(1 - _output["sad"] - _output["angry"] - _output["surprised"] - _output["relaxed"]);
+        double smile = Math.Min(room, SmilingEyes(_output["happy"]));
+        double close = pose.Weight > 0 ? Clamp01(pose.CloseEyes) : 0;
+        _output["happyEyes"] = smile;
+        // Opening the jaw late keeps quiet smiles on the lips. Cheeks and brows
+        // still receive the original expression, independent of mouth movement.
+        double joy = Clamp01(_output["happy"]);
+        _output["smileWide"] = joy * joy * joy;
+        _output["smileSoft"] = joy - _output["smileWide"];
+        double wink = pose.Weight > 0 ? Clamp01(pose.Wink) : 0;
+        double both = Math.Min(1 - smile, Math.Max(close, blink * (room - smile) * (1 - wink)));
+        _output["blink"] = both;
+        _output["blinkRight"] = Math.Max(0, Math.Min(room - smile, wink) - both);
+        double follow = 1 - Math.Exp(-16 * dt);
+        _lookLeft += (_targetLeft - _lookLeft) * follow;
+        _lookUp += (_targetUp - _lookUp) * follow;
+        double open = Clamp01(1 - smile - both);
+        _output["lookLeft"] = Math.Max(0, _lookLeft) * open;
+        _output["lookRight"] = Math.Max(0, -_lookLeft) * open;
+        _output["lookUp"] = Math.Max(0, _lookUp) * open;
+        _output["lookDown"] = Math.Max(0, -_lookUp) * open;
         return _output;
     }
 

@@ -47,7 +47,7 @@ internal static class CompanionMotionMath
     internal struct Pose
     {
         internal float Pitch, Roll, Yaw, Shoulders, Skirt, Flare, EarL, EarR;
-        internal float Smile, Relax, Surprise, CloseEyes, Mouth, Chew, Weight, Lift;
+        internal float Smile, Relax, Surprise, CloseEyes, Mouth, Chew, Weight, Lift, Wink;
         internal bool HasBite, Eating;
     }
 
@@ -119,6 +119,9 @@ internal static class CompanionMotionMath
                 p.Yaw=4*sway*w;p.Pitch=3*peak;p.Roll=4*peak;
                 p.EarL=Twitch(seconds-.24f)*w;p.EarR=Twitch(seconds-.38f)*w;p.Surprise=.43f*peak;p.Smile=.4f*w;break;
             case Praise:
+                // A quick one-sided wink as she comes up from the thank-you bow.
+                float thanks = seconds / duration;
+                p.Wink = Ease(thanks, .70f, .755f) * (1 - Ease(thanks, .797f, .88f)) * w;
                 p.Pitch=8*peak;p.Roll=4*peak;p.Shoulders=3*w;p.CloseEyes=.82f*peak;p.Smile=.98f*w;
                 p.EarL=Twitch(seconds-.45f)*w;p.EarR=Twitch(seconds-.62f)*w;break;
             case Wipe:

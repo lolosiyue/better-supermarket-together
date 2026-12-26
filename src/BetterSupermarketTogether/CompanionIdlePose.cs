@@ -128,7 +128,7 @@ internal sealed class CompanionIdlePose
         else if(_kind==CompanionMotionMath.Wipe)
         {
             float t=Mathf.SmoothStep(-.035f,.093f,Mathf.InverseLerp(.75f,2.28f,elapsed));
-            var forehead=head.position+height*(forward*.115f+up*.05f+right*t);
+            var forehead=head.position+height*(forward*.102f+up*.079f+right*t);
             bridge.PoseHand(true,forehead,weight,-forward,-right+up*.12f,.16f);
             head.rotation=Quaternion.AngleAxis(-8*weight,right)*head.rotation;
         }
@@ -144,7 +144,7 @@ internal sealed class CompanionIdlePose
         {
             // Yawn: hand over the mouth, head tips back.
             float bump=Mathf.Sin(Mathf.Clamp01(elapsed/_duration)*Mathf.PI);
-            bridge.PoseHand(true,head.position+height*(forward*.126f-up*.060f+right*.052f),weight,
+            bridge.PoseHand(true,head.position+height*(forward*.103f-up*.026f+right*.052f),weight,
                 -forward+.1f*up,up-1.12f*right,.37f);
             head.rotation=Quaternion.AngleAxis(-14*bump*weight,right)*head.rotation;
         }

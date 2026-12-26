@@ -19,8 +19,25 @@ internal static class LifeChecks
         check(!moments.TakeReturn(105,true),"stale task report never calls employee back");
         check(!moments.Close(120,5,false,true) && moments.Close(120,5,true,true) &&
             !moments.Close(160,5,true,true) && moments.Close(161,6,true,true),"one close approach per day");
-        check(CompanionMoments.StepAside(1.1f,.1f,1.12f,1) && !CompanionMoments.StepAside(1,.1f,1,.1f) &&
-            !CompanionMoments.StepAside(-1,1,1.41f,1),"yield when blocking the host, remain behind or alongside");
+        check(CompanionMoments.StaffStepAside(1.1f,.1f,1.12f,1) && !CompanionMoments.StaffStepAside(1,.1f,1,.1f) &&
+            !CompanionMoments.StaffStepAside(-1,1,1.41f,1),"preserve escort behavior for ordinary staff");
+        check(!CompanionMoments.StepAside(0,0,0,1.1f) && !CompanionMoments.StepAside(0,0,0,.7f),
+            "standing face to face no longer pushes the companion out of view");
+        check(!CompanionMoments.StepAside(.025f,.03f,.2f,.4f),"ignore small position jitter");
+        check(!CompanionMoments.StepAside(0,-.6f,0,1) && !CompanionMoments.StepAside(.4f,0,0,1.4f),
+            "no dodge when walking away or across the view");
+        check(CompanionMoments.StepAside(0,.3f,.4f,1.6f) && CompanionMoments.StepAside(-.4f,0,-1,.3f),
+            "yield on actual approach even when moving sideways or backwards");
+        check(!CompanionMoments.StepAside(0,.5f,.66f,1) && !CompanionMoments.StepAside(.4f,0,1.81f,0),
+            "outside walking corridor or too far ahead");
+        check(!CompanionMoments.StepAside(0,9,0,1) && !CompanionMoments.StepAside(float.NaN,0,1,0),
+            "no dodge on teleport or invalid movement");
+        for(int degrees=0;degrees<360;degrees+=15)
+        {
+            float x=(float)Math.Cos(degrees*Math.PI/180),z=(float)Math.Sin(degrees*Math.PI/180);
+            check(!CompanionMoments.StepAside(0,0,x,z) && CompanionMoments.StepAside(.4f*x,.4f*z,x,z) &&
+                !CompanionMoments.StepAside(.4f*x,.4f*z,-z,x),"camera-independent travel test "+degrees);
+        }
         check(!CompanionMoments.RoundDue(true,true,true,true,5,4) && !CompanionMoments.RoundDue(true,false,false,true,5,4) &&
             !CompanionMoments.RoundDue(true,true,false,false,5,4) && CompanionMoments.RoundDue(true,true,false,true,5,4),
             "area round requires open store and unoccupied employee");

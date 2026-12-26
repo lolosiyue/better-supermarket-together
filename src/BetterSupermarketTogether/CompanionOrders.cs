@@ -15,13 +15,14 @@ internal sealed class CompanionOrder : ICompanionOrder
     internal Data_Container Source, Target;
     internal BoxData Box;
     internal GameObject InHand,Fixture;
-    internal bool Sent;
+    internal bool Sent,Quiet;
     internal float Due;
     internal int Product, Units;
     internal float Deadline, NextMove;
     internal bool Arrived;
     public ModText.Message Label => From=="shelf" ? new ModText.Message("搬離貨架：商品 #{0}",Product) :
         From=="ground" ? new ModText.Message("拾取貨箱：商品 #{0}",Product) :
+        From=="carton" ? new ModText.Message("接過空箱") :
         From=="player" ? new ModText.Message("接過你的貨箱") :
         To=="wait" ? new ModText.Message("在指定位置等候") :
         To=="fix" ? new ModText.Message("巡店維修") :
@@ -48,7 +49,7 @@ internal sealed partial class CompanionWorkWorld
     internal static int BoxSize(int id)
     {
         var list=ProductListing.Instance?.productsData;
-        return list!=null && id>=0 && id<list.Length?list[id].maxItemsPerBox:0;
+        return list!=null && id>=0 && id<list.Length && list[id]!=null?list[id].maxItemsPerBox:0;
     }
     private bool ValidShelf(Data_Container shelf) => shelf!=null && shelf.isServer && Shelves!=null &&
         shelf.transform.parent==Shelves && shelf.standSpot!=null && shelf.productInfoArray!=null;
@@ -280,7 +281,7 @@ internal sealed partial class CompanionWorkWorld
             }
             if(job.To=="wait")return CompanionProgress.Running;
             if(job.To=="sort")WarehouseConsolidator.Run(Manager,24,true);
-            else
+            else if(!job.Quiet)
             {
                 detail=ShelfReport(Id(job.Source));
                 CompanionGameChat.Notice(_employee.NPCName,detail.ToString());

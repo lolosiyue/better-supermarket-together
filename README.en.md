@@ -1,6 +1,50 @@
 # Better Supermarket Together
 
-**1.15.3 | Deliveries and day changes**
+**1.23.0 | Tide Star**
+
+[Installation, backups and optional appearance](docs/INSTALL.en.md) · [繁體中文](docs/INSTALL.zh-TW.md)
+
+Play locally with native employee visuals. Confirm Harness separately for each shop in F7. Think requires a second opt-in. Read the removal notes before using an expanded staff save without the mod.
+
+**1.22.1 | Face-to-face visits**
+
+Turning the camera in place no longer makes the companion dodge. Use Left Shift + F6 when she is empty-handed to call her to a visible spot in front of you.
+
+**1.22.0 | Harness initiative**
+
+With bridge 0.7.0 and a bound session, the companion can choose a short-term priority or a specific stocked product and optionally speak to the host. F7 toggles initiative. Off by default since 1.23.0. When enabled, up to six additional model turns per hour. Local shifts continue offline.
+
+**1.21.0 | Independent shifts**
+
+With manager assist active, the companion checks the entire store, tops up labeled stock, repairs equipment, clears litter and arranges relief without waiting for orders. F7 shows verified outcomes.
+
+**1.20.0 | Manager assist**
+
+F7 shows requests, verified work progress, problems and arrivals waiting for your first display. The companion learns from up to 14 game days per store. She leaves placement to you and helps refill matching rows. Manager assist requires automatic dispatch and proactive help. Purchases, layout edits and paid demolition remain under player control.
+
+**1.19.0 | Companion skills and gold stars**
+
+Only the host's bound companion receives training bonuses for attendance, hands-on practice and verified delegated work. The seven skills settle at closing, up to level 100 and ten gold stars each. The host sees effective stats in employee panels and progress in F7. Bonuses follow the companion per store and are removed from a former binding.
+
+**1.18.0 | Demolition and rubble cleanup**
+
+Enable **Auto rubble cleanup** in F7 to have the companion clear demolition debris as you work. This is free and never removes structures. On Classic or Plaza, use **Get quote** to review available pillars, beams and cost. Only **Pay and demolish** starts paid work. This permanently changes the store and charges native prices. **Stop plan** cancels remaining work. Completed removals cannot be undone. Achievement checks stay with the game.
+
+**1.17.0 | Growing together**
+
+Your companion gains experience separately in each shop. After three shifts she can recognize recurring rush hours and suggest shelf locations for a box you are carrying. After seven shifts she prioritizes recurring shortages when restocking nearby. F7 shows progress and lets you mute personal tips independently of staffing.
+
+**1.16.0 | Automatic staff relief**
+
+During business hours, the companion can cover a busy department or ask an available coworker to help with checkout, repairs, online orders, production, shelf restocking or receiving. Enabled per store by default. Use F7 to see the latest decision or turn it off. The host runs these rules locally without a Harness connection. Staff return to their previous jobs after a safe handoff.
+
+**1.15.4 | Parallel production**
+
+Automatic production checks reserves every three seconds independently of purchasing. Each pass can queue up to 50 recipes. Idle machines receive a job first, then the central desk takes the backlog. With automatic feeding enabled, each eligible tray can receive three ingredients per pass. Workers retain control of their assigned machines.
+
+Press F11 for the PRODUCTION log. Check idle and deskWaiting alongside each machine's queued and readyOrProducing values. Jobs already sent to machines no longer appear on the desk.
+
+**Deliveries and day changes**
 
 The companion skips broken racks and incomplete slot data. If placement fails, select another shelf for the remaining goods. Only successful placements grant restocking experience. Harness can advance the day once the game has closed the store at or after 22:30.
 
@@ -36,9 +80,9 @@ The MOD includes the local HTTP client. The optional [DeepSeek Harness plugin](h
 
 Harness bridge 0.5.0 stores per-shop affinity and notes. See the [migration guide](https://github.com/lolosiyue/dsh-supermarket-bridge#readme) before upgrading.
 
-Press T and send a normal game message to the [bound Harness session](https://github.com/lolosiyue/dsh-supermarket-bridge#readme). No @ or employee binding is required for chat. F7 manages employee binding and work plans. Native chat and companion replies are visible to the room by default.
+After F7 consent, eligible host T messages go to the bound Harness session. No @ or employee binding is required for chat. T stays public in multiplayer. Fresh installs show companion replies only to the host. Upgrades retain GameChatBroadcast.
 
-The bundled DeepSeek-chan VRM is separately licensed CC BY-NC-SA 4.0 (attribution, noncommercial, share alike), independently of the MIT code. See [the companion guide](docs/DEEPSEEK-COMPANION.md) for setup and credits.
+[Tide Star](https://github.com/lolosiyue/better-supermarket-together/releases/download/v1.23.0/Tide-Star-1.23.0.zip) is the only supported appearance and has a separate noncommercial license. See [installation and credits](docs/INSTALL.en.md).
 
 English · [繁體中文](README.md)
 
@@ -57,7 +101,7 @@ This mod is **host-only**, including single-player hosting. Other players do not
 | Smarter restocking | Assigns one restocking employee per whole shelf for both ordinary and manufactured products, covering pickup, travel, placement pauses, and retargeting leftover goods. Completion/cancellation releases the shelf; employees wait when no unclaimed task is available. Preserves low-stock shelf priority and selection of smaller remaining boxes. |
 | Grouped warehouse placement | Employees prefer shelves already holding the same product, reducing scattered storage. |
 | Nightly warehouse consolidation | Moves matching products toward their main storage shelf after closing. Defaults to 23:00 with a maximum of 30 box moves per night. |
-| Automatic production queues | Compares reserve stock in manufacturing storage and ground/held finished boxes; sales-shelf stock is excluded. Queues through the central production desk for native workbench assignment, with direct workbench fallback when no desk exists. By default, replenishes only recipes assigned to sales shelves, including sold-out shelves retaining their labels. Stock is counted separately for each custom variant. Historical recipes and leftover boxes alone do not create production targets. |
+| Automatic production queues | Compares reserve stock in manufacturing storage and ground/held finished boxes; sales-shelf stock is excluded. Fills idle workbenches before sending remaining jobs to the central desk. Without a desk, each machine can queue up to three jobs. By default, replenishes only recipes assigned to sales shelves, including sold-out shelves retaining their labels. Stock is counted separately for each custom variant. Historical recipes and leftover boxes alone do not create production targets. |
 | Automatic ingredient feeding | Transfers required base and optional ingredients from ordinary warehouse storage onto production trays. Production itself uses the game's employees and workbenches. |
 | Automatic pricing | Requires **MART OS 2.0**. Until unlocked, the toggle is locked and enabled configuration values cannot change prices. Updates unlocked products at a scheduled time using current purchase costs, and reevaluates after product unlocks. The default selling price is 200% of cost, with configurable percentage and rounding. |
 | Automatic promotions | Selects an eligible stocked product each day. Can estimate slow-moving stock from inventory and recent sales, falling back to inventory ranking when sales data is unavailable. Default discount: 15%. |
@@ -192,7 +236,7 @@ Requires a .NET SDK (the local build uses .NET 10), plus your installed game and
 ./package.ps1 -GameDir 'D:\SteamLibrary\steamapps\common\Supermarket Together'
 ```
 
-Run `./download-model.ps1` before packaging. `./package.ps1` builds the MOD and writes `artifacts/BetterSupermarketTogether-1.15.3.zip`. To include the Harness plugin and run its end-to-end test, first run `git submodule update --init -- harness-bridge`. A checkout with no submodule builds a standalone MOD. Set `SUPERMARKET_TOGETHER_DIR` to omit `-GameDir`.
+Use PowerShell 7 to run ./package.ps1 without any model or bridge. For a separate plugin ZIP run git submodule update --init -- harness-bridge then add -WithSeparateBridge. Output → artifacts/BetterSupermarketTogether-1.23.0-Nexus.zip + SHA-256.
 
 ## Scope and current status
 
@@ -204,3 +248,4 @@ Run `./download-model.ps1` before packaging. `./package.ps1` builds the MOD and 
 
 This is an unofficial mod and is not affiliated with the game's developer. Code is available under the [MIT License](LICENSE). See [CHANGELOG.md](CHANGELOG.md) for version history.
 
+To build the optional model archive, run ./download-model.ps1 and then ./package.ps1 -WithTideStar.

@@ -21,12 +21,102 @@ internal static class Program
         Console.WriteLine("PASS " + label);
     }
 
+    static void CheckSkillPanels(Assembly mod)
+    {
+        var patch=mod.GetType("BetterSupermarketTogether.CompanionSkillPanels",true);
+        var targets=((IEnumerable<MethodBase>)AccessTools.Method(patch,"TargetMethods").Invoke(null,null)).ToArray();
+        Require(targets.Length==3,"all employee skill views found");
+        foreach(var target in targets)
+        {
+            var original=PatchProcessor.GetOriginalInstructions(target).ToList();
+            var before=original.Select(c=>(c.opcode,c.operand)).ToArray();
+            var code=((IEnumerable<CodeInstruction>)AccessTools.Method(patch,"Transpiler")
+                .Invoke(null,new object[]{original})).ToArray();
+            int index=Enumerable.Range(0,code.Length).Single(i=>code[i].opcode!=before[i].opcode ||
+                !Equals(code[i].operand,before[i].operand));
+            var method=(MethodInfo)code[index].operand;
+            Require(code.Length==before.Length && before[index].opcode==OpCodes.Ldelem_Ref &&
+                Equals(before[index-2].operand,AccessTools.Field(typeof(NPC_Manager),"hiredEmployeesData")) &&
+                code[index].opcode==OpCodes.Call && method.Name=="Read" && method.ReturnType==typeof(string) &&
+                method.GetParameters().Select(p=>p.ParameterType).SequenceEqual(new[]{typeof(string[]),typeof(int)}),
+                target.Name+" only replaces the employee record read");
+        }
+        var save=PatchProcessor.GetOriginalInstructions(AccessTools.Method(typeof(NPC_Manager),"EndDaySaveEmployeesValues"));
+        var fields=save.Where(c=>c.opcode==OpCodes.Ldfld && ((FieldInfo)c.operand).DeclaringType==typeof(NPC_Info))
+            .Select(c=>((FieldInfo)c.operand).Name).ToArray();
+        var jobs=new[]{"cashier","restocker","storage","security","technician","ordering","manufacturing"};
+        Require(fields.Where(x=>x.EndsWith("Value")).SequenceEqual(jobs.Select(x=>x+"Value")) &&
+            fields.Where(x=>x.EndsWith("Experience")).SequenceEqual(jobs.Select(x=>x+"Experience")),
+            "native save writes the seven stars and XP in order");
+        var levels=PatchProcessor.GetOriginalInstructions(AccessTools.Method(typeof(NPC_Manager),"SetEmployeesLevels")).ToArray();
+        Require(levels.Count(x=>x.opcode==OpCodes.Ldc_I4 && (int)x.operand==5000)==1 &&
+            levels.Count(x=>x.opcode==OpCodes.Ldc_I4 && (int)x.operand==1000)==6 &&
+            levels.Count(x=>x.opcode==OpCodes.Ldc_I4_S && Convert.ToInt32(x.operand)==100)==7,
+            "installed thresholds use 5000 for checkout, 1000 elsewhere, level cap 100");
+    }
+    static void CheckManagerAssist(Assembly mod)
+    {
+        foreach(var name in new[]{"CompanionFirstDisplay","CompanionCraftDisplay","PartnerLogistics","PartnerStats",
+            "PartnerShopping","PartnerProduction","PartnerBuilding","PartnerCheckout","PartnerDemolition"})
+        {
+            var patch=mod.GetType("BetterSupermarketTogether."+name,true);
+            var attr=patch.GetCustomAttributes(typeof(HarmonyPatch),false).Cast<HarmonyPatch>().Single().info;
+            var method=AccessTools.Method(attr.declaringType,attr.methodName);
+            Require(method!=null && method.GetMethodBody()!=null && method.ReturnType==typeof(void),
+                "installed game hook "+name+" -> "+attr.declaringType.Name+"."+attr.methodName);
+            if(attr.methodName!="AddItemToRow")continue;
+            var args=method.GetParameters();
+            var code=PatchProcessor.GetOriginalInstructions(method).ToArray();
+            var count=Array.FindIndex(code,x=>x.opcode==OpCodes.Stfld && (x.operand as FieldInfo)?.Name=="extraParameter2");
+            var write=Array.FindIndex(code,x=>(x.operand as MethodInfo)?.Name=="CmdUpdateArrayValues");
+            Require(args.Length>=2 && args[0].ParameterType==typeof(int) && args[1].ParameterType==typeof(int) &&
+                count>0 && write>count && code.Take(write).Skip(count).Any(x=>x.opcode==OpCodes.Stelem_I4),
+                name+" player stock decreases before native row commit");
+        }
+    }
+
+    static void CheckDispatch(Assembly mod)
+    {
+        var patch=mod.GetType("BetterSupermarketTogether.CompanionDispatchSave",true);
+        var targets=((IEnumerable<MethodBase>)AccessTools.Method(patch,"TargetMethods").Invoke(null,null)).ToArray();
+        Require(targets.Length==2,"found autosave and native preset save");
+        Require(AccessTools.Method(typeof(NPC_Manager),"UserCode_CmdLoadPrioritiesLayout__Int32[]")!=null,"native load preset hook");
+        foreach(var target in targets)
+        {
+            var original=PatchProcessor.GetOriginalInstructions(target).ToList();
+            var before=original.Select(c=>(c.opcode,c.operand)).ToArray();
+            var patched=((IEnumerable<CodeInstruction>)AccessTools.Method(patch,"Transpiler")
+                .Invoke(null,new object[]{original})).ToArray();
+            int pos=Enumerable.Range(0,patched.Length).Single(i=>patched[i].opcode!=before[i].opcode ||
+                !Equals(patched[i].operand,before[i].operand));
+            var call=(MethodInfo)patched[pos].operand;
+            Require(patched.Length==before.Length && before[pos].opcode==OpCodes.Ldfld &&
+                Equals(before[pos].operand,AccessTools.Field(typeof(NPC_Manager),"priorityArray")) &&
+                patched[pos].opcode==OpCodes.Call && call.Name=="ReadRoles" && call.DeclaringType==patch &&
+                call.IsStatic && call.ReturnType==typeof(int[]) && call.GetParameters().Single().ParameterType==typeof(NPC_Manager),
+                target.Name+" only redirects the role snapshot");
+        }
+    }
+
     static void Run()
     {
         var game = typeof(EmployeesDataGeneration);
         var target = AccessTools.Method(game, "SetSaveAndLoadPriorityButtons");
         Console.WriteLine("Game assembly " + game.Module.ModuleVersionId);
         var mod = Assembly.Load("BetterSupermarketTogether");
+        CheckDispatch(mod);
+        CheckManagerAssist(mod);
+        CheckSkillPanels(mod);
+        var removal=AccessTools.Method(typeof(DemolishableManager),"UserCode_CmdDemolishItem__Int32__Int32");
+        var cleanup=AccessTools.Method(typeof(DemolishDebrisControl),"UserCode_CmdRemoveDebris__Int32");
+        Require(removal!=null && cleanup!=null && removal.GetParameters().Length==2 &&
+            cleanup.GetParameters().Length==1,"installed game exposes demolition and debris handlers");
+        var calls=PatchProcessor.GetOriginalInstructions(removal).Select(i=>(i.operand as MemberInfo)?.Name).ToList();
+        Require(calls.Contains("AlterFundsFromEmployee") && calls.IndexOf("get_Chars")>calls.IndexOf("AlterFundsFromEmployee") &&
+            calls.Contains("AssembleValue"),"native debit precedes duplicate check");
+        var dust=PatchProcessor.GetOriginalInstructions(cleanup).Select(i=>(i.operand as MemberInfo)?.Name).ToList();
+        Require(dust.Contains("RpcDustCreate") && dust.Contains("AssembleDebrisState") && dust.Contains("TimedDestroy"),
+            "native cleanup updates replicated debris before despawn");
         var patch = mod.GetType("BetterSupermarketTogether.PriorityLayoutPreview", true);
         var transpiler = AccessTools.Method(patch, "Transpiler");
         var original = PatchProcessor.GetOriginalInstructions(target).ToList();

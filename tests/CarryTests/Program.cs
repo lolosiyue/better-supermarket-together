@@ -33,6 +33,50 @@ full.transform.signed=true;
 var wrong=Rack(m.shelvesOBJ,8,1,0);
 var other=Rack(m.shelvesOBJ,10,0,0);
 var target=Rack(m.shelvesOBJ,12,0,4,1,0,0,1);
+{
+    var aisle=new CompanionWorkWorld(employee);
+    var policy=new CompanionDutyPolicy();
+    var trading=CompanionDutyPolicy.Period.Trading;
+    policy.Begin(1,trading,0);
+    var far=Rack(m.shelvesOBJ,50,1,0);
+    var task=aisle.InspectAisles(policy,null,trading,3);
+    Check(task.Rack==wrong && task.Pair==0,"closest unclaimed empty shelf wins a tie");
+    Check(aisle.InspectAisles(policy,null,trading,3,"sku0").Rack==other,"model can select a specific stocked SKU over a nearer empty row");
+    RestockAssignments.Claimed.UnionWith([0,1,2]);
+    task=aisle.InspectAisles(policy,null,trading,4);
+    Check(task.Rack==far && task.Step.OneDelivery && task.Step.Product==1,"no commands: find a stockout 50 metres away");
+    Check(!aisle.DutyVerified(task),"assigning a delivery gives no credit");
+    far.productInfoArray=[1,1];
+    Check(!aisle.DutyVerified(task),"other worker filling the shelf does not count");
+    aisle.Deliver(task);Check(aisle.DutyVerified(task),"verified delivery needs native progress and an exact matching shelf");
+    far.productInfoArray=[0,1];Check(!aisle.DutyVerified(task),"relabelled shelf cannot verify old work");
+    far.productInfoArray=[1,1];
+    Check(aisle.InspectAisles(policy,null,trading,5).Kind==CompanionDutyPolicy.Job.Low,"low shelf is topped up before it sells out");
+    far.productInfoArray=[1,2];
+    Check(aisle.InspectAisles(policy,null,trading,5,"restock").Kind==CompanionDutyPolicy.Job.Low,
+        "Harness restock preference advances a real half-depleted row");
+    var trash=new TrashSpawn();trash.gameObject.item=trash;trash.transform.position=new Vector3(40);
+    UnityEngine.Object.All=[trash];
+    far.productInfoArray=[1,0];
+    Check(aisle.InspectAisles(policy,null,trading,6,"clean").Kind==CompanionDutyPolicy.Job.Clean &&
+        aisle.InspectAisles(policy,null,trading,6).Kind==CompanionDutyPolicy.Job.Empty,
+        "Harness cleanup preference really changes the chosen task");
+    far.productInfoArray=[1,1];
+    var clean=aisle.InspectAisles(policy,null,trading,6);
+    Check(clean.Kind==CompanionDutyPolicy.Job.Clean,"remote litter takes precedence over a partial shelf");
+    trash.cleanerIsAfterIt=true;
+    Check(aisle.InspectAisles(policy,null,trading,7).Kind==CompanionDutyPolicy.Job.Low,"yield to another cleaner");
+    UnityEngine.Object.All=[];
+    far.productInfoArray=[1,5];
+    var patrol=aisle.InspectAisles(policy,null,trading,8);
+    Check(patrol.Kind==CompanionDutyPolicy.Job.Patrol && ((CompanionOrder)patrol.Step.Order).Quiet,"quiet visit when the store has no urgent work");
+    policy.Started(patrol.Kind,8);
+    Check(aisle.InspectAisles(policy,null,trading,9)==null,"no walking in circles after a quiet check");
+    far.productInfoArray=[1,0];policy.Skip(far.GetInstanceID(),10);
+    Check(aisle.InspectAisles(policy,null,trading,11)==null,"cool down an unreachable target");
+    Check(aisle.InspectAisles(policy,null,trading,71).Rack==far,"failed target becomes eligible for recheck");
+    RestockAssignments.Claimed.Clear();m.shelvesOBJ.transform.Remove(far.transform);
+}
 int visits=0;
 CompanionProgress Tick(CompanionCarry job)
 {
@@ -200,6 +244,15 @@ special.isBroken=true;
 Edge(Tick(job)==CompanionProgress.Complete && special.productInfoArray[1]==3 && employee.boxNumberOfProducts==4,
     "partial delivery preserves exact balance if fixture breaks");
 special.isBroken=false;
+special.productInfoArray=[0,0,0,1];
+job=CompanionCarry.Held(0);job.RequiredPair=2;job.Place(employee,special,"S4");
+Tick(job);
+Edge(special.productInfoArray[1]==0 && special.productInfoArray[3]==3 && employee.boxNumberOfProducts==2,
+    "prepared delivery keeps exact row even with another matching label");
+job=CompanionCarry.Held(0);job.RequiredPair=2;job.Place(employee,special,"S4");
+special.productInfoArray[2]=1;
+Edge(Tick(job)==CompanionProgress.Failed && special.productInfoArray[1]==0 && employee.boxNumberOfProducts==2,
+    "relabel during trip cannot redirect goods to another row");
 if(failures.Count!=0)throw new Exception(string.Join(", ",failures));
 Console.WriteLine($"{checks} carry checks passed (simulated navigation and game objects).");
 }
@@ -225,6 +278,9 @@ namespace UnityEngine
     }
     public class Transform:List<Transform>
     {
+        public GameObject gameObject=>new();
+        public int childCount=>Count;
+        public Transform GetChild(int i)=>this[i];
         public Transform parent;
         public Vector3 position;
         public Data_Container rack;
@@ -235,6 +291,8 @@ namespace UnityEngine
     }
     public class GameObject
     {
+        public bool activeInHierarchy=true;
+        public int GetInstanceID()=>GetHashCode();
         public Transform transform=new();public bool destroyed;public object item;
         public T GetComponent<T>() where T:class=>item as T;
     }
@@ -266,6 +324,7 @@ namespace BetterSupermarketTogether
 }
 public class Data_Container
 {
+    public int GetInstanceID()=>GetHashCode();
     public bool isServer=true;
     public Transform transform=new(),standSpot=new();
     public int[] productInfoArray;

@@ -25,7 +25,7 @@ internal sealed partial class CompanionWorkWorld
     }
 
     // A round visits a bounded number of objects near its original anchor, even if the host walks away.
-    private IEnumerable<CompanionStep> ServiceStops(Vector3 center,EmployeeNavigation nav)
+    private IEnumerable<CompanionStep> ServiceStops(Vector3 center,EmployeeNavigation nav,float radiusSquared=144)
     {
         if(Manager.brokenFurnitureList!=null)
         {
@@ -33,14 +33,14 @@ internal sealed partial class CompanionWorkWorld
                 .OrderBy(obj=>(obj.transform.position-center).sqrMagnitude))
             {
                 var spot=item.transform.Find("Standspot");
-                if(spot==null || (spot.position-center).sqrMagnitude>144 || Assigned(item) || !nav.CanReach(spot.position))continue;
+                if(spot==null || (spot.position-center).sqrMagnitude>radiusSquared || Assigned(item) || !nav.CanReach(spot.position))continue;
                 yield return new CompanionOrder{To="fix",Fixture=item,Point=spot.position}.Step();
                 break;
             }
         }
         int total=0;
         foreach(var trash in UnityEngine.Object.FindObjectsByType<TrashSpawn>(FindObjectsSortMode.None)
-            .Where(t=>t!=null && t.isServer && !t.cleanerIsAfterIt && (t.transform.position-center).sqrMagnitude<=144)
+            .Where(t=>t!=null && t.isServer && !t.cleanerIsAfterIt && (t.transform.position-center).sqrMagnitude<=radiusSquared)
             .OrderBy(t=>(t.transform.position-center).sqrMagnitude))
         {
             if(!nav.CanReach(trash.transform.position))continue;

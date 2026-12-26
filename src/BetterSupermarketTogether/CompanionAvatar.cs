@@ -3,7 +3,6 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Text;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
@@ -11,7 +10,7 @@ using UnityEngine.Rendering;
 
 namespace BetterSupermarketTogether;
 
-// Deliberately supports the pinned bundled VRM only. It is not a general VRM importer:
+// Deliberately supports the pinned optional VRM only. It is not a general VRM importer:
 // Base textures, retargeted native poses, bounded secondary motion and preset facial expressions; no MToon.
 [DefaultExecutionOrder(10000)]
 internal sealed class CompanionAvatar : MonoBehaviour
@@ -87,7 +86,7 @@ internal sealed class CompanionAvatar : MonoBehaviour
         if (_employee != employee || _modelPath != path) { Clear(); _employee = employee; _modelPath = path; }
         if (_retry.Ready && (_source == null || _visual == null)) { Release(); _retry.Reset(); }
         if (_load != null || !_retry.Due(Time.unscaledTime)) return;
-        if (!File.Exists(path)) { Status="找不到 DeepSeek 娘模型；會自動重試。"; _retry.Failed(Time.unscaledTime,5); return; }
+        if (!CompanionModelFile.Available(path)) { Status="使用原生員工外觀。選用模型請見安裝指南。"; _retry.Failed(Time.unscaledTime,30); return; }
         var candidates = employee.GetComponentsInChildren<Animator>(true)
             .Where(x => _visual == null || !x.transform.IsChildOf(_visual.transform))
             .Select(x => new { Animator=x, Bones=CompanionPoseBridge.Map(x, CompanionRigPolicy.Required, false) })
@@ -111,7 +110,7 @@ internal sealed class CompanionAvatar : MonoBehaviour
         yield return null;
         VrmData data = null;
         Exception failure = null;
-        try { if (new FileInfo(path).Length != 33616628) throw new IOException("Unsupported model size"); data = new VrmData(File.ReadAllBytes(path)); }
+        try { data = new VrmData(CompanionModelFile.ReadVerified(path)); }
         catch (Exception ex) { failure = ex; }
         if (failure != null) { Failed(failure); yield break; }
         var routine = Build(data);
@@ -140,6 +139,7 @@ internal sealed class CompanionAvatar : MonoBehaviour
 
     private IEnumerator Build(VrmData d)
     {
+        // VrmData is constructed only after the size and SHA-256 check.
         _visual = new GameObject("DeepSeek-chan visual"); _visual.SetActive(false);
         _visual.transform.SetParent(_employee.transform, false);
         var nodes = (JArray)d.Json["nodes"];
@@ -163,6 +163,13 @@ internal sealed class CompanionAvatar : MonoBehaviour
             textures[i] = new Texture2D(2,2,TextureFormat.RGBA32,true);
             _resources.Add(textures[i]);
             if (!ImageConversion.LoadImage(textures[i], d.ViewBytes(view), true)) throw new IOException("Invalid texture");
+            {
+                // Preserve the small irises and embroidery on the hand-packed atlas.
+                textures[i].filterMode = FilterMode.Trilinear;
+                textures[i].anisoLevel = 4;
+                textures[i].mipMapBias = -.45f;
+                textures[i].wrapMode = TextureWrapMode.Clamp;
+            }
             yield return null;
         }
         var materials = new Material[((JArray)d.Json["materials"]).Count];
@@ -186,7 +193,11 @@ internal sealed class CompanionAvatar : MonoBehaviour
                 if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor",tint);
                 else if (material.HasProperty("_Color")) material.SetColor("_Color",tint);
             }
-            if (material.HasProperty("_Cull")) material.SetInt("_Cull", (int)CullMode.Off);
+            if (material.HasProperty("_Cull"))
+            {
+                var cull = d.UsesOutlineCulling((bool?)entry["doubleSided"] == true) ? CullMode.Back : CullMode.Off;
+                material.SetInt("_Cull", (int)cull);
+            }
             if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", .25f);
             if (alpha == "MASK")
             {
@@ -224,23 +235,25 @@ internal sealed class CompanionAvatar : MonoBehaviour
                 mesh.uv = d.Uvs((int)attributes["TEXCOORD_0"]);
                 mesh.boneWeights = d.Weights((int)attributes["JOINTS_0"],(int)attributes["WEIGHTS_0"]);
                 mesh.bindposes = bindPoses;
-                mesh.triangles = d.Indices((int)primitive["indices"]);
+                int materialIndex = (int)primitive["material"];
+                bool doubleSided = (bool?)d.Json["materials"][materialIndex]["doubleSided"] == true;
+                mesh.triangles = d.Indices((int)primitive["indices"], mesh.vertexCount,
+                    doubleSided, materials[materialIndex].HasProperty("_Cull"));
                 if (primitive["targets"] is JArray targets)
                     for (int t = 0; t < targets.Count; t++)
                     {
                         // Same handedness flip as the base vertices; only position deltas are authored.
-                        var deltas = targets[t]["POSITION"] == null ? new Vector3[mesh.vertexCount] : d.FastVectors((int)targets[t]["POSITION"], true);
+                        var deltas = targets[t]["POSITION"] == null ? new Vector3[mesh.vertexCount] : d.Vectors((int)targets[t]["POSITION"], true);
                         if (deltas.Length != mesh.vertexCount) throw new IOException("Invalid morph target");
                         string name = (string)targetNames?[t] ?? "target_" + t;
                         mesh.AddBlendShapeFrame(name, 100f, deltas, null, null);
                         if (t % 8 == 7) yield return null;
                     }
-                if((int)primitive["material"]==5 && mesh.vertexCount==9082)CompanionFaceRig.AddEars(mesh);
                 mesh.RecalculateBounds();
                 var obj = new GameObject("Mesh"); obj.transform.SetParent(transforms[n],false);
                 var renderer = obj.AddComponent<SkinnedMeshRenderer>();
                 renderer.sharedMesh = mesh; renderer.bones = bones; renderer.rootBone = transforms[(int)d.Json["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"]["hips"]["node"]];
-                renderer.sharedMaterial = materials[(int)primitive["material"]];
+                renderer.sharedMaterial = materials[materialIndex];
                 renderer.updateWhenOffscreen = true;
                 if (!byNode.TryGetValue(n, out var list)) byNode[n] = list = new List<SkinnedMeshRenderer>();
                 list.Add(renderer);
@@ -252,7 +265,7 @@ internal sealed class CompanionAvatar : MonoBehaviour
         {
             human.Add(bone.Key,transforms[(int)bone.Value["node"]]);
         }
-        Portrait = CompanionPortrait.Render(_visual, human["head"], human["hips"], _resources);
+        Portrait = CompanionPortrait.Render(_visual, human["head"], human["hips"], _resources, .032f);
         _bridge = new CompanionPoseBridge(_source,_visual.transform,human);
         _human=human;
         _faceRig = new CompanionFaceRig(d.Json["extensions"]["VRMC_vrm"]["expressions"], byNode);
@@ -330,6 +343,7 @@ internal sealed class CompanionAvatar : MonoBehaviour
     private void ApplyGaze()
     {
         var camera=Camera.main;
+        Face.LookAt();
         bool free=_idlePose==null && _ricePose==null && camera!=null && _employee!=null;
         bool visible=_gaze.Visible(Time.time,GazeAvailable,free);
         float weight=(float)_gaze.Update(Time.time,Time.deltaTime,visible,GazeWorking,UnityEngine.Random.value);
@@ -351,6 +365,13 @@ internal sealed class CompanionAvatar : MonoBehaviour
             head.rotation=Turn(_gazeYaw*.65f*weight,_gazePitch*.7f*weight)*head.rotation;
         }
         else head.rotation=Turn(_gazeYaw*weight,_gazePitch*weight)*head.rotation;
+        if (visible && _faceRig != null)
+        {
+            // VRM +Z is mirrored into Unity -Z. Use the remaining angle after
+            // the neck and head turn, with the existing visibility/attention gate.
+            Vector3 direction = head.InverseTransformDirection(delta.normalized);
+            Face.LookAt(direction.x, direction.y, -direction.z, weight);
+        }
     }
 
     internal bool BeginRicePose(int product)
@@ -369,6 +390,7 @@ internal sealed class CompanionAvatar : MonoBehaviour
         _wave.Reset();
         _reportedPoses=0;
         _gaze = new CompanionGazePolicy();
+        Face.ClearGaze();
         _gazeYaw=_gazePitch=0;
         GazeAvailable=GazeWorking=false;
         EndRicePose();_idlePose=null;_human=null; Portrait=null;_faceRig=null;
@@ -387,14 +409,10 @@ internal sealed class CompanionAvatar : MonoBehaviour
         internal readonly JObject Json;
         private readonly byte[] _bytes;
         private readonly int _binary;
+        internal bool UsesOutlineCulling(bool doubleSided) =>
+            CompanionMeshAccessor.UsesOutlineCulling(doubleSided);
         internal VrmData(byte[] bytes)
         {
-            // Hash is assigned from the upstream asset during packaging and checked before parsing.
-            using (var sha=SHA256.Create())
-            {
-                string actual=BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-","").ToLowerInvariant();
-                if (actual != BundledModelSha256) throw new IOException("Unsupported model");
-            }
             if (BitConverter.ToUInt32(bytes,0)!=0x46546c67 || BitConverter.ToUInt32(bytes,4)!=2) throw new IOException("Invalid GLB");
             int jsonLength=BitConverter.ToInt32(bytes,12);
             Json=JObject.Parse(Encoding.UTF8.GetString(bytes,20,jsonLength));
@@ -405,46 +423,62 @@ internal sealed class CompanionAvatar : MonoBehaviour
             var view=Json["bufferViews"][index]; int length=(int)view["byteLength"];
             var result=new byte[length]; Buffer.BlockCopy(_bytes,_binary+(int)(view["byteOffset"]??0),result,0,length); return result;
         }
-        private int Count(int a) => (int)Json["accessors"][a]["count"];
-        private float Read(int a,int row,int component,int dimensions)
+        private CompanionMeshAccessor Accessor(int index, string shape, int dimensions)
         {
-            var accessor=Json["accessors"][a]; var view=Json["bufferViews"][(int)accessor["bufferView"]];
-            int type=(int)accessor["componentType"],size=type==5126?4:type==5123?2:1;
-            int offset=_binary+(int)(view["byteOffset"]??0)+(int)(accessor["byteOffset"]??0)+row*(int)(view["byteStride"]??(size*dimensions))+component*size;
-            if (type==5126) return BitConverter.ToSingle(_bytes,offset);
-            float value=type==5123?BitConverter.ToUInt16(_bytes,offset):_bytes[offset];
-            return (bool)(accessor["normalized"]??false)?value/(type==5123?65535f:255f):value;
+            var entry = Json["accessors"][index];
+            if ((string)entry["type"] != shape || entry["bufferView"] == null || entry["sparse"] != null)
+                throw new IOException("Unsupported model accessor layout");
+            var view = Json["bufferViews"][(int)entry["bufferView"]];
+            return new CompanionMeshAccessor(_bytes, _binary, (int)(view["byteOffset"] ?? 0), (int)view["byteLength"],
+                (int)(entry["byteOffset"] ?? 0), (int)(view["byteStride"] ?? 0), (int)entry["count"],
+                (int)entry["componentType"], dimensions, (bool)(entry["normalized"] ?? false));
         }
-        // Dense float VEC3 reader for large morph targets; other layouts use the generic path.
-        internal Vector3[] FastVectors(int a,bool reverse)
+
+        internal Vector3[] Vectors(int index, bool reverse)
         {
-            var accessor=Json["accessors"][a];int count=(int)accessor["count"];
-            if(accessor["bufferView"]==null)return new Vector3[count];
-            if((int)accessor["componentType"]!=5126 || (string)accessor["type"]!="VEC3" || accessor["sparse"]!=null)return Vectors(a,reverse);
-            var view=Json["bufferViews"][(int)accessor["bufferView"]];
-            int stride=(int)(view["byteStride"]??12),offset=_binary+(int)(view["byteOffset"]??0)+(int)(accessor["byteOffset"]??0);
-            if(offset<0 || count<0 || offset+(long)stride*(count-1)+12>_bytes.Length)throw new IOException("Invalid accessor");
-            var result=new Vector3[count];
-            for(int i=0;i<count;i++)
-            {
-                int at=offset+i*stride;
-                result[i]=new Vector3(BitConverter.ToSingle(_bytes,at),BitConverter.ToSingle(_bytes,at+4),(reverse?-1:1)*BitConverter.ToSingle(_bytes,at+8));
-            }
-            return result;
+            var value = Accessor(index, "VEC3", 3);
+            var data = new Vector3[value.Count];
+            for (int i = 0; i < data.Length; ++i)
+                data[i] = new Vector3(value.Read(i, 0), value.Read(i, 1), (reverse ? -1 : 1) * value.Read(i, 2));
+            return data;
         }
-        internal Vector3[] Vectors(int a,bool reverse) => Enumerable.Range(0,Count(a)).Select(i=>new Vector3(Read(a,i,0,3),Read(a,i,1,3),(reverse?-1:1)*Read(a,i,2,3))).ToArray();
-        internal Vector2[] Uvs(int a) => Enumerable.Range(0,Count(a)).Select(i=>new Vector2(Read(a,i,0,2),1-Read(a,i,1,2))).ToArray();
-        internal int[] Indices(int a)
+
+        internal Vector2[] Uvs(int index)
         {
-            var indices=Enumerable.Range(0,Count(a)).Select(i=>(int)Read(a,i,0,1)).ToArray();
-            for(int i=0;i<indices.Length;i+=3) { int x=indices[i]; indices[i]=indices[i+2]; indices[i+2]=x; } return indices;
+            var value = Accessor(index, "VEC2", 2);
+            var data = new Vector2[value.Count];
+            for (int i = 0; i < data.Length; ++i)
+                data[i] = new Vector2(value.Read(i, 0), 1 - value.Read(i, 1));
+            return data;
         }
-        internal BoneWeight[] Weights(int joints,int weights) => Enumerable.Range(0,Count(joints)).Select(i=>new BoneWeight {
-            boneIndex0=(int)Read(joints,i,0,4),boneIndex1=(int)Read(joints,i,1,4),boneIndex2=(int)Read(joints,i,2,4),boneIndex3=(int)Read(joints,i,3,4),
-            weight0=Read(weights,i,0,4),weight1=Read(weights,i,1,4),weight2=Read(weights,i,2,4),weight3=Read(weights,i,3,4) }).ToArray();
-        internal Matrix4x4[] Matrices(int a) => Enumerable.Range(0,Count(a)).Select(i=> {
-            var m=new Matrix4x4(); for(int k=0;k<16;k++) m[k]=(k/4==2 ^ k%4==2 ? -1:1)*Read(a,i,k,16); return m;
-        }).ToArray();
+
+        internal int[] Indices(int index, int vertexCount, bool doubleSided = false, bool canDisableCulling = true) =>
+            Accessor(index, "SCALAR", 1).Triangles(vertexCount,
+                CompanionMeshAccessor.NeedsBackfaces(doubleSided, canDisableCulling));
+
+        internal BoneWeight[] Weights(int joints, int weights)
+        {
+            var j = Accessor(joints, "VEC4", 4);
+            var w = Accessor(weights, "VEC4", 4);
+            if (j.Count != w.Count) throw new IOException("Invalid skin weights");
+            var data = new BoneWeight[j.Count];
+            for (int i = 0; i < data.Length; ++i)
+                data[i] = new BoneWeight {
+                    boneIndex0 = (int)j.Read(i, 0), boneIndex1 = (int)j.Read(i, 1),
+                    boneIndex2 = (int)j.Read(i, 2), boneIndex3 = (int)j.Read(i, 3),
+                    weight0 = w.Read(i, 0), weight1 = w.Read(i, 1), weight2 = w.Read(i, 2), weight3 = w.Read(i, 3)
+                };
+            return data;
+        }
+
+        internal Matrix4x4[] Matrices(int index)
+        {
+            var value = Accessor(index, "MAT4", 16);
+            var data = new Matrix4x4[value.Count];
+            for (int i = 0; i < data.Length; ++i)
+                for (int k = 0; k < 16; ++k)
+                    data[i][k] = (k / 4 == 2 ^ k % 4 == 2 ? -1 : 1) * value.Read(i, k);
+            return data;
+        }
     }
-    private const string BundledModelSha256 = "9fa455e48ee2271dc7c2b62f2f2edcd47709406ca89067b6f544979589958f42";
 }

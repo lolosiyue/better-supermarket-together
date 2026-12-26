@@ -1,5 +1,67 @@
 # Changelog
 
+## 1.23.0
+
+- 獨立安裝包不含角色模型和 Harness 插件。同版提供星飾版 Tide Star 選用包，已移除舊模型設定。調整吃飯、打呵欠、擦汗和耳鰭動作。未安裝時保留原生外觀。
+- 每店在 F7 確認後才連接 Harness，自主思考預設關閉。新設定預設只在房主端顯示同伴回覆。
+- Separate, verified MOD and bridge archives. Bridge 0.7.0 includes the initiative module and tests. Added English and Traditional Chinese installation and removal guidance.
+
+## 1.22.1
+
+- 修正跟隨及陪伴時，停下來看著 DeepSeek 娘會讓她不斷側移的問題。她會根據店長的實際行走方向讓路。
+- 空手呼叫優先到看得見的前方位置。開啟「看著我」後，跟隨停穩或原地等候時會自然轉身面向店長。
+
+## 1.22.0
+
+- 支援 Harness 插件 0.7.0 自主值班決策與房主專屬搭話。F7 可關閉，未連線時繼續本機值班。
+- 限定即時候選、每輪一次、跨店與期限核對。保留手動指令與收銀、維修優先權。
+
+## 1.21.0
+
+- 主動巡查全店、提前補貨、清潔和維修，無需房主指令或 Harness 連線。
+- 無人值守的收銀台和到貨區提前安排短期支援。既有玩家指令、持箱和安全交接優先。
+- 分開顯示巡查、實際處理和支援進度。加入零指令值班、遠端貨架、重複派工和跨日測試。
+
+## 1.20.0
+
+- 加入預設開啟的店長協作、分店習慣學習、派工進度、重複卡路提示和打烊採購建議。
+- 新品由店長選位。一般商品支援接手補貨、預備下一箱、接空箱，生產部成品依配方調度。
+- 跟隨時讓開建造位置，手動拆除可觸發免費清碎片。保留關閉、自主調度暫停和付費拆除確認。
+- F7 與 Harness 可查詢協作狀態。加入工作驗證、存檔隔離、混架改標籤、原版掛接點測試。
+
+## 1.19.0
+
+- DeepSeek 娘專屬七項職能經驗與金星，每日結算，出勤滿 7、14、30、60、100 天提升每日和實戰獎勵。
+- 房主原版員工面板顯示實際生效的等級與星數。F7 顯示實戰、觀摩和下一顆星進度，Harness 可用 training_status 查詢。
+- 加成跟隨商店的同伴設定。原版日結儲存、解除綁定及換人時卸下加成，保留原生工作經驗。
+- 新增同名員工、換綁、讀檔、365 日成長上限與本機遊戲組件檢查。
+
+## 1.18.0
+
+- 房主可在 F7 委託同伴清除原版建築碎片，設定限本次進店。Harness 可開關清理和查詢進度。
+- 經典和廣場地圖新增柱樑拆除報價。只接受房主在 F7 確認的目標和費用，逐件按原版價格施工。核對拆除狀態，避免原版延遲期間重複收費。
+- 補上模擬施工、碎片、交接與本機遊戲組件檢查。成就由原版判定。
+
+## 1.17.0
+
+- 每間商店獨立記錄出勤天數，F7 和 Harness 可查詢成長及常忙時段。
+- 第 3 天起可按近期收銀、補貨及網購尖峰提早支援。第 7 天起，附近主動補貨優先照顧常缺商品，避開店長手上的貨品。
+- 房主回來時可收到即時摘要。拿著一般貨箱找位置時，可收到相符貨架的方向、距離及空位提示。F7 可獨立關閉貼心提醒。
+- 新增跨日、重載、換箱、提醒上限及長時間模擬測試。
+
+## 1.16.0
+
+- 新增房主本機自主調度。持續有需求才派人，同時最多兩人，每種職務限一名支援。忙碌、手持物品、唯一專員及收銀員不外借。
+- F7 可切換本店設定及查看最近決策。「停止計畫」暫停本日調度。Harness 可查詢及開關調度，手動改職和套用預設優先。
+- 自動支援結束後安全交接。原版自動存檔、職務預設及同伴儲存預設時，還原仍在自動支援者的原職快照。
+- 加入 25 人排班、借調、復職、手動覆寫與原版存檔指令測試。
+
+## 1.15.4
+
+- Schedule up to 50 eligible recipes every three seconds independently of the purchasing interval. Fill idle machines first and send the backlog to the central desk.
+- Feed up to three ingredients per eligible table, protect worker-owned trays and verify server queue acceptance.
+- Include idle machines, outstanding desk jobs and production limits in F11 diagnostics. Add multi-machine scheduling tests.
+
 ## 1.15.3
 
 - Check shelf quantities against native row capacity before allocating one task per box. Preserve actual removal counts if a rack breaks during pickup.

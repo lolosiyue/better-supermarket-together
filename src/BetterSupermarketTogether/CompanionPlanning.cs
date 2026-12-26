@@ -14,6 +14,7 @@ internal sealed class CompanionStep
     internal int Seconds;
     internal int? RowPair; // Internal proactive target; never accepted from API JSON.
     internal bool OneDelivery;
+    internal bool Support; // Host-only temporary relief, never parsed from tool arguments.
     internal ICompanionOrder Order; // Captured host-side only. Never deserialized from tool input.
     internal bool Company; // Local after-hours company; never accepted from API JSON.
     internal bool Continuous => Kind == "follow" ? Seconds == 0 : Kind == "work" && Completion == "continuous";
@@ -207,7 +208,7 @@ internal static class CompanionToolPolicy
     internal static bool ChangesWork(string name, JObject args)
     {
         string action = (string)args["action"];
-        if(name=="assistant_task" && (action=="report" || action=="staff_advice" || action=="shortages" || action=="mark_source"))return false;
+        if(name=="assistant_task" && (action=="report" || action=="staff_advice" || action=="dispatch_status" || action=="debris_status" || action=="training_status" || action=="partner_status" || action=="shortages" || action=="mark_source"))return false;
         return Movement(name) && !((name=="assistant_task" || name=="research") && action=="inspect")
             && !(name=="priority_layouts" && action=="list") && !(name=="store_control" && action=="status");
     }

@@ -136,15 +136,18 @@ internal static class CompanionPriorityLayouts
         if (Manager.hiredEmployeesData != null)
             for (int i = 0; i < Manager.hiredEmployeesData.Length; i++)
                 if (!string.IsNullOrEmpty(Manager.hiredEmployeesData[i])) { any = true; break; }
+        string saved;
         if (!any) return "目前沒有員工可儲存，沒有儲存。";
         try
         {
-            ES3.Save("Layout" + slot, Manager.priorityArray, FilePath);
+            var roles=CompanionDispatchSave.ReadRoles(Manager);
+            ES3.Save("Layout" + slot, roles, FilePath);
+            saved=Describe(roles);
             var ui = Manager.GetComponent<EmployeesDataGeneration>();
             if (ui != null) ui.SetSaveAndLoadPriorityButtons();
         }
         catch (Exception) { return "儲存 clayouts.es3 失敗，未確認寫入。"; }
-        return "已把目前職責分配存到第 " + slot + " 格（" + Describe(Manager.priorityArray) + "）。";
+        return "已把目前職責分配存到第 " + slot + " 格（" + saved + "）。";
     }
 
     internal static string SetAll(string role)

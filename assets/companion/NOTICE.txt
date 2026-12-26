@@ -1,27 +1,17 @@
-DeepSeek-chan character model (unofficial fan work)
+DeepSeek 娘 / Tide Star 1.23.0
+Character 溟月 — 上善无形 https://www.bilibili.com/opus/1231977657712771073
+Maid design — ZipZipPipe https://t.bilibili.com/1231980045693616162
+3D model — xxxxxxur
+https://github.com/xxxxxxur/deepseek-blender-model/tree/c6b79fcc3323fb7882ca00db67ca676098582115
+Tide Star adaptation — lolosiyue
+https://github.com/lolosiyue/better-supermarket-together/releases/tag/v1.23.0
+Changes include the star accessory, baked materials, facial expressions,
+humanoid mapping, spring chains and VRM conversion for the companion.
 
-Source: https://github.com/tegnike/deepseek-chan-vrm
-Pinned commit: 3b28db3bdde8d2e73b698a060044e0d8ebdf8b7b
-File: DeepSeek-chan.vrm (33,616,628 bytes)
-SHA-256: 9fa455e48ee2271dc7c2b62f2f2edcd47709406ca89067b6f544979589958f42
-
-Credits:
-- Original character "溟月": 上善无形
-  https://space.bilibili.com/4456176
-- Maid character design: ZipZipPipe
-  https://space.bilibili.com/4168597
-- 3D model: ニケ (tegnike)
-  https://github.com/tegnike
-
-License: Creative Commons Attribution-NonCommercial-ShareAlike 4.0
+This model is shared under CC BY-NC-SA 4.0.
 https://creativecommons.org/licenses/by-nc-sa/4.0/
-Full license is included as LICENSE in this folder. Upstream documentation is
-included as README.en.md. This model is independent of the mod code's MIT license.
-
-The distributed VRM is unmodified. Better Supermarket Together loads its base
-textures and skinning and transfers evaluated native employee bone poses, including
-Generic Bip01 rigs, using bind-pose mapping. Its minimal
-loader does not implement MToon, spring physics or facial expression blend shapes.
-The appearance is local to the host. DeepSeek and the game developers do not
-endorse or maintain this fan integration. Retain this notice and the model license
-when redistributing. Any distributed adapted model must follow the same license.
+Keep attribution, identify changes, use only for noncommercial purposes
+and share adaptations under the same license. See LICENSE for full terms.
+The separate mod code license does not cover this model.
+DeepSeek-chan.vrm (40,639,820 bytes)
+SHA-256 1ec07b45487a13b0626c807e9b2d49d5ba70685b4985f3a9ef9b04399a512e39

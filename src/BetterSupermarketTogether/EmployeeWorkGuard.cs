@@ -332,6 +332,7 @@ internal static class EmployeeWorkGuard
 
     private static void Recover(NPC_Manager manager, NPC_Info employee, NavMeshAgent agent, string reason)
     {
+        BetterSupermarketPlugin.Instance?.Companion?.WatchRecovery(employee);
         int oldState = employee.state;
         if (employee.taskPriority == 7 && employee.thiefProductsNumber == 0 && employee.equippedItem == 5 && oldState == 5)
         {

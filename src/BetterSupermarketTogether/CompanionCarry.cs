@@ -11,6 +11,7 @@ internal sealed class CompanionCarry
     private readonly Data_Container _source;
     private readonly int _pair;
     internal readonly int Product;
+    internal int? RequiredPair;
     private Data_Container _target;
     internal string ShelfId { get; private set; }
     internal bool Picked { get; private set; }
@@ -91,7 +92,7 @@ internal sealed class CompanionCarry
         var rows=target.productInfoArray;
         for(int i=0;i+1<rows.Length;i+=2)
         {
-            if(rows[i]!=Product || rows[i+1]<0)continue;
+            if(RequiredPair.HasValue && RequiredPair.Value!=i || rows[i]!=Product || rows[i+1]<0)continue;
             room=Manager.GetMaxProductsPerRow(target.transform.GetSiblingIndex(),Product)-rows[i+1];
             if(room>0)return i;
         }
@@ -221,6 +222,7 @@ internal sealed class CompanionCarry
                 return CompanionProgress.Running;
             }
             if(_placed>0)return Finish(employee,out detail);
+            if(RequiredPair.HasValue){detail="貨架已移除。";return CompanionProgress.Failed;}
             _target=null; ShelfId=null;
             _retry="貨架已變動或無法到達，仍在跟隨，請重新指定。";
         }

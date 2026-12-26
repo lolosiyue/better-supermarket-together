@@ -19,9 +19,23 @@
     <Compile Include="../../src/BetterSupermarketTogether/CompanionTrayPolicy.cs" Link="CompanionTrayPolicy.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/CompanionResearchPolicy.cs" Link="CompanionResearchPolicy.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/CompanionRicePolicy.cs" Link="CompanionRicePolicy.cs" />
+    <Compile Include="../../src/BetterSupermarketTogether/CompanionStaffWorld.cs" Link="CompanionStaffWorld.cs" />
+    <Compile Include="../../src/BetterSupermarketTogether/CompanionCare.cs" Link="CompanionCare.cs" />
+    <Compile Include="../../src/BetterSupermarketTogether/CompanionTrainingSpeed.cs" Link="CompanionTrainingSpeed.cs" />
+    <Compile Include="../../src/BetterSupermarketTogether/CompanionTraining.cs" Link="CompanionTraining.cs" />
+    <Compile Include="../../src/BetterSupermarketTogether/CompanionTrainingSession.cs" Link="CompanionTrainingSession.cs" />
+    <Compile Include="../../src/BetterSupermarketTogether/CompanionTrainingRuntime.cs" Link="CompanionTrainingRuntime.cs" />
+    <Compile Include="../../src/BetterSupermarketTogether/CompanionDuty.cs" Link="CompanionDuty.cs" />
+    <Compile Include="../../src/BetterSupermarketTogether/CompanionInitiativePolicy.cs" Link="CompanionInitiativePolicy.cs" />
+    <Compile Include="../../src/BetterSupermarketTogether/CompanionDutyPolicy.cs" Link="CompanionDutyPolicy.cs" />
+    <Compile Include="../../src/BetterSupermarketTogether/CompanionPartnerPolicy.cs" Link="CompanionPartnerPolicy.cs" />
+    <Compile Include="../../src/BetterSupermarketTogether/CompanionGrowth.cs" Link="CompanionGrowth.cs" />
+    <Compile Include="../../src/BetterSupermarketTogether/CompanionDispatch.cs" Link="CompanionDispatch.cs" />
+    <Compile Include="../../src/BetterSupermarketTogether/CompanionDispatchPolicy.cs" Link="CompanionDispatchPolicy.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/CompanionStaffCommands.cs" Link="CompanionStaffCommands.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/CompanionMotionMath.cs" Link="CompanionMotionMath.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/CompanionStoreControl.cs" Link="CompanionStoreControl.cs" />
+    <Compile Include="../../src/BetterSupermarketTogether/CompanionModelFile.cs" Link="CompanionModelFile.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/CompanionProtocol.cs" Link="CompanionProtocol.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/CompanionMoments.cs" Link="CompanionMoments.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/CompanionRunPolicy.cs" Link="CompanionRunPolicy.cs" />

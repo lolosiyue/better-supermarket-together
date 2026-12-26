@@ -14,6 +14,10 @@ StoreClockChecks.Run(Check);
 LocalizationChecks.Run(Check);
 MotionChecks.Run(Check);
 StaffCommandChecks.Run(Check);
+DeepSeekCompanion.DispatchChecks(Check);
+GrowthChecks.Run(Check);
+DeepSeekCompanion.TrainingChecks(Check);
+PartnerChecks.Run(Check);
 RiceChecks.Run(Check);
 LifeChecks.Run(Check);
 BehaviorPreferenceChecks.Run(Check);
@@ -93,7 +97,20 @@ try {
     string path=Path.Combine(dir,"memory.json");
     var memory=new CompanionMemory { EmployeeIndex=3,EmployeePrefab="17",EmployeeName="小魚" };
     memory.Facts.Add("玩家叫阿明");
+    Check(memory.AutoDispatch,"automatic relief defaults on per shop");
+    memory.Partner.Start(4);memory.Partner.Requested(7,13);memory.PartnerEnabled=false;
+    memory.AutoDispatch=false;
     memory.Save(path); var loaded=CompanionMemory.Load(path);
+    Check(!loaded.PartnerEnabled && loaded.Partner.Days(7)==1 && new CompanionMemory().PartnerEnabled,
+        "partner toggle and role observation survive disk reload per shop");
+    var malformed=JObject.Parse(File.ReadAllText(path));
+    malformed["Partner"]["History"][0]["Hours"]=JArray.Parse("[1]");
+    string damagedPath=Path.Combine(dir,"broken-partner.json");
+    File.WriteAllText(damagedPath,malformed.ToString());
+    var recovered=CompanionMemory.Load(damagedPath);
+    Check(recovered.Partner.History.Count==0 && recovered.EmployeeIndex==3 && !recovered.PartnerEnabled,
+        "corrupt habit counters reset independently of employee and opt-out");
+    Check(!loaded.AutoDispatch && new CompanionMemory().AutoDispatch,"staffing preference survives reload without changing new shops");
     Check(loaded.EmployeeIndex==3 && loaded.EmployeeName=="小魚" && loaded.Facts.Single()=="玩家叫阿明","shop binding and settings survive restart");
     var legacy = JObject.Parse(File.ReadAllText(path));
     Check(legacy["History"] == null && legacy["Diary"] == null, "new shop settings do not create chat history or diary");

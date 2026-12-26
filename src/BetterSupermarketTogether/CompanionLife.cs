@@ -15,7 +15,7 @@ internal sealed class CompanionLife
     private readonly System.Random _random=new System.Random();
     internal void Reset() { _employee=null;_settings=null;_social=new CompanionSocialPolicy();_gate.Reset(); }
     internal void Defer() => _gate.Defer(Time.time);
-    internal CompanionStep Tick(NPC_Info employee, bool eligible, bool animate, CompanionBehaviorPreferences preferences, CompanionWorkWorld world, CompanionAvatar avatar, bool tired=false, bool storeClosed=false, bool companyAnyway=false)
+    internal CompanionStep Tick(NPC_Info employee, bool eligible, bool animate, CompanionBehaviorPreferences preferences, CompanionWorkWorld world, CompanionAvatar avatar, bool tired=false, bool storeClosed=false, bool companyAnyway=false, CompanionGrowth growth=null,bool independent=false)
     {
         if(employee!=_employee){_employee=employee;_settings=null;_social=new CompanionSocialPolicy();_gate.Reset();avatar.StopIdlePose();}
         bool idle=eligible && Idle(employee);
@@ -25,7 +25,7 @@ internal sealed class CompanionLife
             if(_settings!=null)avatar.StopIdlePose();
             _settings=preferences.Signature;
         }
-        bool help=preferences.Help;
+        bool help=preferences.Help && !independent;
         bool visual=animate && avatar.Ready && employee!=null && employee.isEmployee &&
             !employee.employeeDismissed && NPC_Manager.Instance!=null && !NPC_Manager.Instance.employeesOnRiot && preferences.Frequency!="關";
         _gate.ObservePose(Time.time,visual && CanPose(employee));
@@ -55,7 +55,7 @@ internal sealed class CompanionLife
         }
         if(!idle)return null;
         // After hours or while resting, wander over and keep the player company for a minute at a time.
-        if(preferences.Company && (storeClosed || employee.taskPriority==0 || companyAnyway) && player!=null && _gate.CompanyDue(Time.time))
+        if(preferences.Company && (independent ? companyAnyway : storeClosed || employee.taskPriority==0 || companyAnyway) && player!=null && _gate.CompanyDue(Time.time))
         {
             float distance=(player.transform.position-employee.transform.position).sqrMagnitude;
             if(distance>36 && distance<3600)
@@ -67,7 +67,7 @@ internal sealed class CompanionLife
         if(help && employee.taskPriority!=2 && _gate.HelpDue(Time.time))
         {
             _gate.HelpAttempt(Time.time);
-            var step=world.FindHelpingTask();
+            var step=world.FindHelpingTask(growth);
             if(step!=null){avatar.StopIdlePose();return step;}
         }
         return null;

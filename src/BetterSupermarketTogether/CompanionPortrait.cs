@@ -9,7 +9,7 @@ namespace BetterSupermarketTogether;
 internal static class CompanionPortrait
 {
     // Capture the authored model before retargeting, once per avatar load.
-    internal static Sprite Render(GameObject visual, Transform head, Transform hips, List<UnityEngine.Object> resources)
+    internal static Sprite Render(GameObject visual, Transform head, Transform hips, List<UnityEngine.Object> resources, float headroom = 0f)
     {
         GameObject copy = null, cameraObject = null;
         RenderTexture target = null;
@@ -36,7 +36,7 @@ internal static class CompanionPortrait
             camera.cullingMask = 1 << 30;
             camera.nearClipPlane = .01f;
             camera.farClipPlane = 4;
-            var center = copy.transform.position + headLocal + Vector3.up * torso * .05f;
+            var center = copy.transform.position + headLocal + Vector3.up * (torso * .05f + headroom);
             // VRM +Z front becomes -Z in our importer.
             camera.transform.position = center + Vector3.back * 2;
             camera.transform.LookAt(center, Vector3.up);

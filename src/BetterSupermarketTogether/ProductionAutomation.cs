@@ -12,10 +12,14 @@ internal static class ProductionAutomation
     private static ModText.Message _status = "等待生產部載入";
     internal static string Status { get => _status.ToString(); private set => _status = value; }
     private static bool _dirty;
+    internal const float ScanSeconds = 3f;
+    internal const int BatchLimit = 50;
+    internal const int TrayPerTable = 3;
 
     internal static void Reset()
     {
         KnownVariants.Clear();
+        _dirty = Warned = false;
         _variantsLoaded = false;
         _ingredientPids = null;
         _queueFailure = null;
@@ -123,9 +127,9 @@ internal static class ProductionAutomation
 		return new Dictionary<string, string>(KnownVariants);
 	}
 
-	public static void Run(NPC_Manager npc, ManagerBlackboard mb, int maxQueue, int maxTray, bool notify)
+	public static void Run(NPC_Manager npc, ManagerBlackboard mb, int maxQueue, int trayPerTable, bool notify)
 	{
-        if (!BetterSupermarketPlugin.EnablePlugin) return;
+        if (!BetterSupermarketPlugin.EnablePlugin || !BetterSupermarketPlugin.IsHost || npc == null) return;
 		ManufacturingBase instance = ManufacturingBase.Instance;
 		if (instance == null || !instance.isServer || instance.productsData == null || npc.storageOBJ == null || npc.manufacturingShelvesOBJ == null || npc.manufacturingStorageShelvesOBJ == null)
 		{
@@ -207,7 +211,7 @@ internal static class ProductionAutomation
         if (queued == 0 && _queueFailure != null) _status = new ModText.Message("{0} | {1}", _status, new ModText.Message(_queueFailure));
         if (queued > 0 && notify)
             BetterSupermarketPlugin.PendingNotification = "`Better Supermarket: queued " + queued + " recipe(s)";
-		if (maxTray <= 0)
+		if (trayPerTable <= 0)
 		{
 			return;
 		}
@@ -231,22 +235,19 @@ internal static class ProductionAutomation
 				}
 			}
 		}
-		int num9 = 0;
-		array2 = array;
-		foreach (ManufacturingProduction manufacturingProduction5 in array2)
-		{
-			if (num9 >= maxTray)
-			{
-				break;
-			}
-            if (!manufacturingProduction5.isServer || manufacturingProduction5.assignedToEmployee ||
+        // One shared allowance lets a complex recipe monopolize all six trays.
+        foreach (var manufacturingProduction5 in array)
+        {
+            int fed = 0;
+            if (manufacturingProduction5 == null || !manufacturingProduction5.isServer || manufacturingProduction5.assignedToEmployee ||
                 ProductionLifecycle.ReadyOrProducing(manufacturingProduction5)) continue;
 			if (manufacturingProduction5.productQueue == null || manufacturingProduction5.productQueue.Count == 0 || manufacturingProduction5.itemsInTray == null || manufacturingProduction5.combinableQueue == null || manufacturingProduction5.combinableQueue.Count == 0)
 			{
 				continue;
 			}
 			int whichIndex = manufacturingProduction5.productQueue[0];
-			string text2 = instance.RetrieveBaseRecipe(whichIndex);
+			if (whichIndex < 0 || whichIndex >= instance.productsData.Length) continue;
+            string text2 = instance.RetrieveBaseRecipe(whichIndex);
 			if (string.IsNullOrEmpty(text2))
 			{
 				continue;
@@ -257,7 +258,7 @@ internal static class ProductionAutomation
             string[] array3 = text2.Split(new char[1] { '|' });
 			foreach (string text3 in array3)
 			{
-				if (num9 >= maxTray || ProductionLifecycle.ReadyOrProducing(manufacturingProduction5))
+				if (fed >= trayPerTable || ProductionLifecycle.ReadyOrProducing(manufacturingProduction5))
 				{
 					break;
 				}
@@ -325,7 +326,7 @@ internal static class ProductionAutomation
 					}
 					dictionary2[num12] = Math.Max(0, MfgI(dictionary2, num12) - 1);
 					array5[2] = num16 - 1;
-					num9++;
+					fed++;
 					BetterSupermarketPlugin.Log.LogInfo("Auto-production: fed tray with '" + OrdinaryName(num12) + "' (from storage).");
 				}
 			}
@@ -334,7 +335,8 @@ internal static class ProductionAutomation
 
     private static List<Target> Targets(ProductionStockSnapshot snapshot)
     {
-        var keys = new HashSet<string>(KnownVariants.Keys, StringComparer.Ordinal);
+        var keys = OnlyShelfRecipes ? new HashSet<string>(StringComparer.Ordinal) :
+            new HashSet<string>(KnownVariants.Keys, StringComparer.Ordinal);
         foreach (var entry in snapshot.Products) keys.Add(entry.Key);
         var targets = new List<Target>();
         foreach (string key in keys)
@@ -392,23 +394,27 @@ internal static class ProductionAutomation
         return target.Stock.Reserve > QueueThreshold ? "reserve sufficient / 備用成品足夠" : null;
     }
 
+    private static bool IsIdle(ManufacturingProduction table) =>
+        table != null && table.isServer && table.productQueue?.Count == 0 && table.combinableQueue?.Count == 0 &&
+        !table.assignedToEmployee && !ProductionLifecycle.ReadyOrProducing(table);
+
     private static bool Queue(NPC_Manager manager, ManufacturingProduction[] tables, int product, string recipe, out string destination)
     {
         destination = null;
-        // Balance across workbenches first: the management desk fills tables in its own
-        // list order, so adding only a couple of jobs per scan can starve the later
-        // machines forever while the earlier ones keep getting refilled.
-        ManufacturingProduction direct = null;
+        // A producing table can already have removed the head from its queue.
+        // Fill truly idle tables first. Leave the backlog visible to the native desk.
+        ManufacturingProduction bench = null;
         foreach (var table in tables)
         {
             if (table == null || !table.isServer || table.productQueue == null || table.combinableQueue == null ||
-                table.productQueue.Count != table.combinableQueue.Count || table.productQueue.Count > 2) continue;
-            if (direct == null || table.productQueue.Count < direct.productQueue.Count) direct = table;
-        }
-        if (direct != null && TryQueueWorkbench(direct, product, recipe))
-        {
-            destination = "workbench:" + direct.name;
-            return true;
+                table.productQueue.Count != table.combinableQueue.Count || table.productQueue.Count >= 3) continue;
+            if (IsIdle(table))
+            {
+                if (!TryQueueWorkbench(table, product, recipe)) continue;
+                destination = "workbench:" + table.name;
+                return true;
+            }
+            if (bench == null || table.productQueue.Count < bench.productQueue.Count) bench = table;
         }
         ManufacturingDesk selected = null;
         if (manager.manufacturingDesksList != null)
@@ -425,18 +431,11 @@ internal static class ProductionAutomation
             if (_cmdDeskQueue == null) return QueueFailure("中央看板排程方法不可用");
             int before = selected.toSendProductsQueue.Count;
             _cmdDeskQueue.Invoke(selected, new object[] { product, recipe });
-            if (selected.toSendProductsQueue.Count <= before) return QueueFailure("中央看板未接受排程");
+            if (selected.toSendProductsQueue.Count != before + 1 || selected.toSendCombinableQueue.Count != before + 1) return QueueFailure("中央看板未接受排程");
             destination = "management-desk:" + selected.name;
             return true;
         }
-        // Stores without a management desk retain direct workbench scheduling.
-        ManufacturingProduction bench = null;
-        foreach (var table in tables)
-        {
-            if (table == null || !table.isServer || table.productQueue == null || table.combinableQueue == null ||
-                table.productQueue.Count != table.combinableQueue.Count || table.productQueue.Count > 2) continue;
-            if (bench == null || table.productQueue.Count < bench.productQueue.Count) bench = table;
-        }
+        // Without a desk, keep the native limit of three pending jobs per table.
         if (bench == null) return QueueFailure("等待可用工作台");
         if (!TryQueueWorkbench(bench, product, recipe)) return QueueFailure("工作台未接受排程");
         destination = "workbench:" + bench.name;
@@ -454,12 +453,15 @@ internal static class ProductionAutomation
     {
         if (!BetterSupermarketPlugin.EnablePlugin || table == null || !table.isServer || product < 0 ||
             ManufacturingBase.Instance == null || product >= ManufacturingBase.Instance.productsData.Length) return false;
+        if (table.productQueue == null || table.combinableQueue == null ||
+            table.productQueue.Count != table.combinableQueue.Count) return false;
+        int before = table.productQueue.Count;
         if (_cmdQueue == null) _cmdQueue = AccessTools.Method(typeof(ManufacturingProduction), "UserCode_CmdAddToProductionQueue__Int32__String");
         if (_cmdQueue == null) return false;
         string prepared = ProductionLifecycle.PreparedRecipe(table);
         _cmdQueue.Invoke(table, new object[] { product, recipe });
         ProductionLifecycle.PreservePreparedRecipe(table, prepared);
-        return true;
+        return table.productQueue.Count == before + 1 && table.combinableQueue.Count == before + 1;
     }
 
     internal static void DumpDiagnostics(NPC_Manager manager)
@@ -469,16 +471,24 @@ internal static class ProductionAutomation
         var tables = UnityEngine.Object.FindObjectsByType<ManufacturingProduction>(FindObjectsSortMode.None);
         var snapshot = ProductionStockSnapshot.Capture(manager);
         var targets = Targets(snapshot);
-        BetterSupermarketPlugin.Log.LogInfo($"PRODUCTION targets={targets.Count} known={KnownVariants.Count} threshold={QueueThreshold} enabled={BetterSupermarketPlugin.ProductionQueueEnabled} onlyShelfRecipes={OnlyShelfRecipes} tables={tables.Length}; reserve=warehouse+ground+held, sales shelves excluded; lastQueueFailure={_queueFailure ?? "none"}");
+        int waiting = 0, idle = 0;
+        foreach (var table in tables)
+            if (IsIdle(table)) idle++;
+        if (manager.manufacturingDesksList != null)
+            foreach (var obj in manager.manufacturingDesksList)
+                if (obj != null) waiting += obj.GetComponent<ManufacturingDesk>()?.toSendProductsQueue?.Count ?? 0;
+        BetterSupermarketPlugin.Log.LogInfo($"PRODUCTION targets={targets.Count} known={KnownVariants.Count} threshold={QueueThreshold} enabled={BetterSupermarketPlugin.ProductionQueueEnabled} onlyShelfRecipes={OnlyShelfRecipes} tables={tables.Length} idle={idle} deskWaiting={waiting} scanSeconds={ScanSeconds} batchLimit={BatchLimit} trayPerTable={TrayPerTable}; reserve=warehouse+ground+held, sales shelves excluded; lastQueueFailure={_queueFailure ?? "none"}");
         foreach (var target in targets)
         {
             var stock = target.Stock;
             string reason = tables.Length == 0 ? "no workbench / 沒有工作台" : SkipReason(ManufacturingBase.Instance, manager, tables, target) ?? "ready for next scan / 下次掃描可排程";
             BetterSupermarketPlugin.Log.LogInfo($"  PRODUCTION #{target.Product} {ManufacturingName(target.Product)} recipe={target.Recipe} shelf={stock.Shelf} warehouse={stock.Warehouse} ground={stock.Ground} held={stock.Held} reserve={stock.Reserve} threshold={QueueThreshold} reason={reason}");
         }
+        int index = 0;
         foreach (var table in tables)
         {
-            BetterSupermarketPlugin.Log.LogInfo($"  PRODUCTION TABLE {table.name} queued={table.productQueue?.Count ?? 0} assigned={table.assignedToEmployee} readyOrProducing={ProductionLifecycle.ReadyOrProducing(table)} autoTrayClaim={ProductionLifecycle.AutoClaimed(table)}");
+            if (table == null) continue;
+            BetterSupermarketPlugin.Log.LogInfo($"  PRODUCTION TABLE {++index} {table.name} queued={table.productQueue?.Count ?? 0} assigned={table.assignedToEmployee} readyOrProducing={ProductionLifecycle.ReadyOrProducing(table)} autoTrayClaim={ProductionLifecycle.AutoClaimed(table)}");
             if (table.productQueue == null || table.combinableQueue == null) continue;
             for (int i = 0; i < table.productQueue.Count && i < table.combinableQueue.Count; i++)
                 BetterSupermarketPlugin.Log.LogInfo($"    job={i} product={table.productQueue[i]} recipe={table.combinableQueue[i]}");

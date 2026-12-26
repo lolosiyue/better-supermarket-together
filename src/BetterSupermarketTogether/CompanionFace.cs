@@ -17,6 +17,11 @@ internal sealed class CompanionFaceRig
 
     internal CompanionFaceRig(JToken expressions, Dictionary<int, List<SkinnedMeshRenderer>> byNode)
     {
+        // The Tide Star eyes have their own renderer and a separate blink target.
+        // Keep the VRM preset usable in other viewers and split it only inside the MOD.
+        var smilingEyes = new List<Bind>();
+        var openSmile = new List<Bind>();
+        var closedSmile = new List<Bind>();
         if (!(expressions?["preset"] is JObject presets)) return;
         foreach (var preset in presets)
         {
@@ -30,11 +35,25 @@ internal sealed class CompanionFaceRig
                 foreach (var renderer in renderers)
                 {
                     if (renderer == null || renderer.sharedMesh == null || index >= renderer.sharedMesh.blendShapeCount) continue;
-                    list.Add(new Bind { Slot = Slot(renderer, index), Index = index, Weight = weight });
+                    var target = new Bind { Slot = Slot(renderer, index), Index = index, Weight = weight };
+                    if (preset.Key == "happy" && renderer.sharedMesh.GetBlendShapeIndex("blink") >= 0)
+                        smilingEyes.Add(target);
+                    else if (preset.Key == "happy" && renderer.sharedMesh.GetBlendShapeIndex("smileSoft") >= 0)
+                    {
+                        int soft = renderer.sharedMesh.GetBlendShapeIndex("smileSoft");
+                        openSmile.Add(target);
+                        closedSmile.Add(new Bind { Slot = Slot(renderer, soft), Index = soft, Weight = weight });
+                    }
+                    else
+                        list.Add(target);
                 }
             }
             if (list.Count > 0) _presets[preset.Key] = list;
         }
+        _presets["happyEyes"] = smilingEyes;
+        _presets["smileWide"] = openSmile;
+        _presets["smileSoft"] = closedSmile;
+        // Both the fin and its ink shell carry these authored morphs.
         foreach(var list in byNode.Values)
             foreach(var renderer in list)
             {
@@ -42,31 +61,12 @@ internal sealed class CompanionFaceRig
                 foreach(var key in new[]{"earL","earR"})
                 {
                     int index=renderer.sharedMesh.GetBlendShapeIndex(key);
-                    if(index>=0)_presets[key]=new List<Bind>{new Bind{Slot=Slot(renderer,index),Index=index,Weight=1}};
+                    if(index<0) continue;
+                    if(!_presets.TryGetValue(key,out var binds)) _presets[key]=binds=new List<Bind>();
+                    binds.Add(new Bind{Slot=Slot(renderer,index),Index=index,Weight=1});
                 }
             }
         _values = new float[_renderers.Count];
-    }
-
-    // The hash-checked maid model has head-weighted ear fins. Append two local morphs
-    // after the authored presets so their indices and the VRM on disk remain unchanged.
-    internal static void AddEars(Mesh mesh)
-    {
-        var vertices=mesh.vertices;
-        foreach(int side in new[]{1,-1})
-        {
-            var delta=new Vector3[vertices.Length];
-            var pivot=new Vector3(side*.121f,1.519f,-.222f);
-            var turn=Quaternion.AngleAxis(side*24f,Vector3.forward);
-            for(int i=0;i<vertices.Length;i++)
-            {
-                var v=vertices[i];
-                if(side*v.x<=.122f || v.y<1.45f || v.y>1.575f || v.z<-.27f)continue;
-                float blend=Mathf.SmoothStep(0,1,(side*v.x-.122f)/.034f);
-                delta[i]=(turn*(v-pivot)-(v-pivot))*blend;
-            }
-            mesh.AddBlendShapeFrame(side>0?"earL":"earR",100,delta,null,null);
-        }
     }
 
     private int Slot(SkinnedMeshRenderer renderer, int index)

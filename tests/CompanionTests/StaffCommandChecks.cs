@@ -34,6 +34,31 @@ internal static class StaffCommandChecks
     private static List<CompanionStaffOrder> Permanent(params (string id,string role)[] rows) => rows.Select(x=>new CompanionStaffOrder{Id=x.id,Role=x.role,Completion="continuous"}).ToList();
     internal static void Run(Action<bool,string> check)
     {
+        {
+            int accepted=0,progress=0,failed=0;
+            var jobs=new CompanionStaffQueue{Requested=r=>accepted++,Verified=r=>progress++,Blocked=(label,role)=>failed++};
+            var sim=new World();
+            jobs.Enqueue(Permanent(("E1","storage"),("E9","restock")),0,sim);
+            check(accepted==0,"rejected batch never becomes a preference");
+            jobs.Enqueue(Permanent(("E1","storage")),0,sim);
+            jobs.Tick(1,sim);jobs.Tick(2,sim);
+            check(accepted==1 && progress==0 && jobs.Count==0,"permanent assignment confirmed separately from actual work");
+            sim.Workers["E1"].Progress++;
+            jobs.Tick(3,sim);jobs.Tick(4,sim);
+            check(progress==1 && sim.Assignments==1,"permanent job credits first real progress once and never reassigns");
+            jobs.Enqueue(Permanent(("E1","checkout")),5,sim);
+            jobs.Tick(6,sim);sim.Workers["E1"].Role=3;sim.Workers["E1"].Progress++;jobs.Tick(7,sim);
+            check(progress==1 && failed==0,"manual override wins without false completion or warning");
+            var once=Permanent(("E1","restock"));once[0].Completion="one_cycle";
+            sim.Workers["E1"].Safe=false;
+            jobs.Enqueue(once,10,sim);jobs.Tick(189,sim);check(failed==0,"wait safely before warning");
+            jobs.Tick(190,sim);jobs.Tick(191,sim);check(failed==1 && progress==1,"one handoff failure after deadline");
+            sim.Workers["E1"].Safe=true;
+            jobs.Enqueue(once,200,sim);jobs.Tick(200,sim);jobs.Tick(1100,sim);jobs.Tick(1101,sim);
+            check(failed==2 && progress==1 && sim.Workers["E1"].Role==3,"stalled worker restores job safely with one alert");
+            jobs.Enqueue(once,1200,sim);jobs.Tick(1200,sim);sim.Workers["E1"].Progress++;jobs.Tick(1201,sim);
+            check(progress==2 && failed==2,"real temporary work verified exactly once");
+        }
         const string valid="{assignments:[{staff_id:'E1',role:'checkout'},{staff_id:'E2',role:'restock'}]}";
         check(CompanionProtocol.ValidateCall(Call("assign_staff",valid),out _,out _),"staff batch accepts different native roles");
         foreach(string json in new[]{"{assignments:[]}","{assignments:[{staff_id:'E1',role:'purchase'}]}",

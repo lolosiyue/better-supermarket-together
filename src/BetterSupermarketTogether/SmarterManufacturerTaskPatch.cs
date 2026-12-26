@@ -71,7 +71,8 @@ internal static class SmarterManufacturerTaskPatch
         {
             if (occupied.Contains(shelf)) continue;
             var target = shelves.GetChild(shelf).GetComponent<ManufacturingContainer>();
-            if (target == null || target.productInfoArray == null || target.standSpot == null) continue;
+            if (target == null || target.productInfoArray == null || target.standSpot == null ||
+                BetterSupermarketPlugin.Instance?.Companion?.ProtectCraft(target)==true) continue;
             var contents = target.productInfoArray;
             for (int pair = 0; pair + 1 < contents.Length; pair += 2)
             {

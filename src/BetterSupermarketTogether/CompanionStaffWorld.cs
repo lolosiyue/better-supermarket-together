@@ -40,11 +40,33 @@ internal sealed class CompanionStaffWorld : ICompanionStaffWorld
         var entry=new Entry { Id="E"+_nextId++,Index=index,Employee=employee };
         _entries.Add(entry.Id,entry);return entry;
     }
+    internal string SupportId(int index,NPC_Info employee)
+    {
+        if(employee==null || employee==Companion?.BoundEmployee || Manager?.employeesArray==null ||
+            index<0 || index>=Manager.employeesArray.Length || Manager.employeesArray[index]!=employee.gameObject)return null;
+        var entry=Register(index,employee);
+        return !Queue.Contains(entry.Id) && Valid(entry) && Safe(employee)?entry.Id:null;
+    }
+    internal int IndexOf(string id)=>_entries.TryGetValue(id,out var e) && Valid(e)?e.Index:-1;
+
+    internal void RestoreSupportSnapshot(int[] copy)
+    {
+        foreach(var entry in _entries.Values)
+        {
+            int i=entry.Index;
+            if(!Queue.IsSupport(entry.Id) || !Valid(entry) || i>=copy.Length || entry.Employee.taskPriority!=copy[i])continue;
+            if(Queue.SupportOriginal(entry.Id,copy[i]) is int original)copy[i]=original;
+        }
+    }
+    internal void Prune()
+    {
+        foreach(var e in _entries.Values.Where(x=>!Valid(x) && !Queue.Contains(x.Id)).ToArray())_entries.Remove(e.Id);
+    }
     internal JObject Inspect(string query,int offset)
     {
         var rows=new List<JObject>();
         // Drop stale objects without reusing their session IDs.
-        foreach(var e in _entries.Values.Where(x=>!Valid(x) && !Queue.Contains(x.Id)).ToArray())_entries.Remove(e.Id);
+        Prune();
         if(Manager?.employeesArray!=null)
         for(int i=0;i<Manager.employeesArray.Length;i++)
         {
@@ -56,7 +78,7 @@ internal sealed class CompanionStaffWorld : ICompanionStaffWorld
             rows.Add(new JObject { ["staff_id"]=entry.Id,["employee_number"]=i+1,["name"]=CompanionProtocol.Limit(employee.NPCName,80),
                 ["role"]=CompanionProtocol.Roles[Math.Max(0,Math.Min(7,employee.taskPriority))],
                 ["bound_companion"]=employee==Companion?.BoundEmployee,["state"]=employee.state,["equipped_item"]=employee.equippedItem,
-                ["safe_to_reassign"]=Safe(employee),["pending_role"]=Queue.DesiredRole(entry.Id),["dispatch_phase"]=Queue.Phase(entry.Id) });
+                ["safe_to_reassign"]=Safe(employee),["pending_role"]=Queue.DesiredRole(entry.Id),["dispatch_phase"]=Queue.Phase(entry.Id),["auto_support"]=Queue.IsSupport(entry.Id) });
         }
         return new JObject { ["total"]=rows.Count,["offset"]=offset,["employees"]=new JArray(rows.Skip(offset).Take(20)),
             ["has_more"]=offset+20<rows.Count,["pending_assignments"]=Queue.WaitingCount,["active_temporary_assignments"]=Queue.Count-Queue.WaitingCount,["recent_dispatch_results"]=new JArray(Queue.Recent.Select(x=>x.WireText)),

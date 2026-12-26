@@ -1,62 +1,76 @@
+# Run in PowerShell 7. This is the complete release allowlist, even for a populated developer checkout.
 param(
-    [string]$GameDir = $env:SUPERMARKET_TOGETHER_DIR
+    [string]$GameDir = $env:SUPERMARKET_TOGETHER_DIR,
+    [switch]$WithSeparateBridge,
+    [switch]$WithTideStar
 )
-
 $ErrorActionPreference = 'Stop'
+$env:NuGetAudit='false'
 & (Join-Path $PSScriptRoot 'build.ps1') -GameDir $GameDir
-[xml]$project = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'BetterSupermarketTogether.csproj')
-$version = $project.Project.PropertyGroup.Version
+$version = ([xml](Get-Content (Join-Path $PSScriptRoot 'BetterSupermarketTogether.csproj') -Raw)).Project.PropertyGroup.Version
 $artifactDir = Join-Path $PSScriptRoot 'artifacts'
-# Keep previous staging files out of a new archive, especially when switching checkouts.
-$stageDir = Join-Path $artifactDir ("package-" + [Guid]::NewGuid().ToString('N'))
-$pluginDir = Join-Path $stageDir 'BepInEx\plugins\BetterSupermarketTogether'
-New-Item -ItemType Directory -Path $pluginDir -Force | Out-Null
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'bin\Release\BetterSupermarketTogether.dll') -Destination $pluginDir
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'assets\BetterSupermarketTogether_i18n_zhTW.tsv') -Destination $pluginDir
-$companionSource = Join-Path $PSScriptRoot 'assets\companion'
-if (Test-Path -LiteralPath $companionSource) {
-    $model = Join-Path $companionSource 'DeepSeek-chan.vrm'
-    if (!(Test-Path -LiteralPath $model)) { throw 'Run ./download-model.ps1 to fetch the licensed companion model before packaging.' }
-    if ((Get-FileHash -LiteralPath $model -Algorithm SHA256).Hash.ToLowerInvariant() -ne '9fa455e48ee2271dc7c2b62f2f2edcd47709406ca89067b6f544979589958f42') { throw 'Companion model checksum mismatch.' }
-    $companionTarget = Join-Path $pluginDir 'Companion'
-    New-Item -ItemType Directory -Path $companionTarget -Force | Out-Null
-    foreach ($file in @('DeepSeek-chan.vrm','LICENSE','NOTICE.txt','README.en.md')) {
-        Copy-Item -LiteralPath (Join-Path $companionSource $file) -Destination $companionTarget
+[void][IO.Directory]::CreateDirectory($artifactDir)
+function Write-BstArchive([string]$name, [System.Collections.IDictionary]$files) {
+    $zip = Join-Path $artifactDir "$name.zip"
+    $tmp = "$zip.$([guid]::NewGuid().ToString('N')).partial"
+    try {
+        $out = [IO.Compression.ZipFile]::Open($tmp, [IO.Compression.ZipArchiveMode]::Create)
+        try {
+            foreach ($entry in $files.GetEnumerator()) {
+                $from = Join-Path $PSScriptRoot $entry.Value
+                [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($out,$from,$entry.Key,[IO.Compression.CompressionLevel]::Optimal)
+            }
+        } finally { $out.Dispose() }
+        $read = [IO.Compression.ZipFile]::OpenRead($tmp)
+        try {
+            if ($read.Entries.Count -ne $files.Count) {throw 'Unexpected file count'}
+            foreach($item in $read.Entries) {
+                if (!$files.Contains($item.FullName) -or $item.Length -le 0) {throw "Unexpected entry $item"}
+                $stream = $item.Open()
+                try { $actual = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
+                finally { $stream.Dispose() }
+                $expected = (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot $files[$item.FullName])).Hash
+                if ($actual -ne $expected) {throw "Archive mismatch $item"}
+            }
+        } finally { $read.Dispose() }
+        [IO.File]::Move($tmp,$zip,$true)
+        $hash=(Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant()
+        "$hash  $name.zip" | Set-Content -LiteralPath "$zip.sha256" -Encoding ascii
+        Write-Output "$name.zip  $hash"
+    } finally { if (Test-Path -LiteralPath $tmp) {Remove-Item -LiteralPath $tmp} }
+}
+$dll='bin/Release/BetterSupermarketTogether.dll'
+if ([Reflection.AssemblyName]::GetAssemblyName((Join-Path $PSScriptRoot $dll)).Version.ToString() -ne "$version.0"){throw 'Version mismatch'}
+$image = [IO.File]::ReadAllBytes((Join-Path $PSScriptRoot $dll))
+foreach ($encoding in [Text.Encoding]::ASCII, [Text.Encoding]::Unicode) {
+    if ($encoding.GetString($image) -match '(?i)[a-z]:[\\/](?:Users[\\/]|[^\x00]{1,256}\.pdb)') {throw 'Release DLL contains an absolute user or debug path'}
+}
+$prefix='BepInEx/plugins/BetterSupermarketTogether'
+$main=[ordered]@{
+    "$prefix/BetterSupermarketTogether.dll" = $dll
+    "$prefix/BetterSupermarketTogether_i18n_zhTW.tsv" = 'assets/BetterSupermarketTogether_i18n_zhTW.tsv'
+    "$prefix/LICENSE.txt" = 'LICENSE'
+    'INSTALL.en.md' = 'docs/INSTALL.en.md'
+    'INSTALL.zh-TW.md' = 'docs/INSTALL.zh-TW.md'
+}
+Write-BstArchive "BetterSupermarketTogether-$version-Nexus" $main
+if ($WithTideStar) {
+    $vrm='assets/companion/DeepSeek-chan.vrm'
+    if ((Get-FileHash -LiteralPath (Join-Path $PSScriptRoot $vrm)).Hash -ne '1ec07b45487a13b0626c807e9b2d49d5ba70685b4985f3a9ef9b04399a512e39') {throw 'Expected Tide Star 1.23.0'}
+    $model=[ordered]@{}
+    foreach ($file in 'DeepSeek-chan.vrm','LICENSE','NOTICE.txt','README.en.md') {
+        $model["$prefix/Companion/$file"]="assets/companion/$file"
     }
+    Write-BstArchive "Tide-Star-$version" $model
 }
-foreach ($name in @('README.md', 'README.en.md', 'CHANGELOG.md', 'LICENSE')) {
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $stageDir
-}
-$docsDir = Join-Path $stageDir 'docs'
-New-Item -ItemType Directory -Path $docsDir -Force | Out-Null
-Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'docs') -File | Copy-Item -Destination $docsDir
-$archivePath = Join-Path $artifactDir "BetterSupermarketTogether-$version.zip"
-$archiveItems = @(
-    (Join-Path $stageDir 'BepInEx'),
-    (Join-Path $stageDir 'README.md'),
-    (Join-Path $stageDir 'README.en.md'),
-    (Join-Path $stageDir 'CHANGELOG.md'),
-    (Join-Path $stageDir 'LICENSE'),
-    (Join-Path $stageDir 'docs')
-)
-$bridgeSource = Join-Path $PSScriptRoot 'harness-bridge'
-if (Test-Path -LiteralPath (Join-Path $bridgeSource 'package.json')) {
-    $bridgeDir = Join-Path $stageDir 'harness-bridge'
-    foreach ($item in @('package.json', 'README.md', 'LICENSE', 'src/index.js', 'src/bridge-core.js',
-        'LICENSE-OpenCC.txt', 'src/traditional.js', 'src/handbook.js', 'src/market-guide.js', 'src/shop-memory.js', 'src/migrate-shop.js', 'test/bridge.test.mjs', 'test/memory.test.mjs', 'test/e2e-server.mjs')) {
-        $target = Join-Path $bridgeDir $item
-        New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force | Out-Null
-        Copy-Item -LiteralPath (Join-Path $bridgeSource $item) -Destination $target
+if ($WithSeparateBridge) {
+    $pkg=Get-Content (Join-Path $PSScriptRoot 'harness-bridge/package.json') -Raw | ConvertFrom-Json
+    if ($pkg.name -ne 'dsh-supermarket-bridge' -or $pkg.version -notmatch '^\d+\.\d+\.\d+$'){throw 'Unexpected bridge metadata'}
+    $bridge=[ordered]@{}
+    foreach($item in @('package.json','README.md','LICENSE','LICENSE-OpenCC.txt','src/index.js','src/bridge-core.js',
+        'src/initiative.js','src/traditional.js','src/handbook.js','src/market-guide.js','src/shop-memory.js',
+        'src/migrate-shop.js','test/bridge.test.mjs','test/e2e-server.mjs','test/initiative.test.mjs','test/memory.test.mjs')){
+        $bridge["dsh-supermarket-bridge/$item"]="harness-bridge/$item"
     }
-    $archiveItems += $bridgeDir
-    Write-Output 'Including DeepSeek Harness bridge.'
-} else {
-    Write-Output 'Packaging standalone MOD. To include the plugin, run git submodule update --init -- harness-bridge.'
+    Write-BstArchive "dsh-supermarket-bridge-$($pkg.version)" $bridge
 }
-Compress-Archive -LiteralPath $archiveItems -DestinationPath $archivePath -Force
-$staged = (Resolve-Path -LiteralPath $stageDir).Path
-if ((Split-Path -Parent $staged) -eq (Resolve-Path -LiteralPath $artifactDir).Path -and
-    (Split-Path -Leaf $staged) -match '^package-[a-f0-9]{32}$' -and $staged -eq $stageDir) {
-    Remove-Item -LiteralPath $staged -Recurse -Force
-}
-Write-Output "Package: $archivePath"
