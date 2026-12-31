@@ -4,3 +4,5 @@
 *.md text eol=lf
 *.ps1 text eol=crlf
 *.tsv text eol=lf
+LICENSE text eol=lf
+assets/companion/NOTICE.txt text eol=crlf
