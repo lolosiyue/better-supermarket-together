@@ -18,7 +18,8 @@ internal sealed class CompanionRicePose : IDisposable
     internal CompanionRicePose(CompanionPoseBridge bridge,Dictionary<string,Transform> human,Transform root,int product)
     {
         _bridge=bridge;_human=human;_root=root;
-        _height=Vector3.Distance(human["head"].position,(human["leftFoot"].position+human["rightFoot"].position)*.5f);
+        // Preserve the fitted hand-to-bowl distance even if a break starts mid-step.
+        _height=bridge.BindHeight;
         try
         {
             _props=new GameObject("DeepSeek rice break");_props.SetActive(false);
@@ -33,37 +34,54 @@ internal sealed class CompanionRicePose : IDisposable
             _bowl.gameObject.AddComponent<MeshRenderer>().sharedMaterial=ceramic;
             Primitive("White rice",PrimitiveType.Sphere,_bowl,new Vector3(0,.018f,0),new Vector3(.164f,.055f,.164f),rice);
             _spoon=new GameObject("Wooden spoon").transform;_spoon.SetParent(_props.transform,false);
-            Primitive("Handle",PrimitiveType.Cube,_spoon,new Vector3(0,0,.045f),new Vector3(.009f,.007f,.09f),wood);
-            Primitive("Spoon",PrimitiveType.Sphere,_spoon,new Vector3(0,0,.102f),new Vector3(.027f,.008f,.038f),wood);
-            _bite=Primitive("Bite",PrimitiveType.Sphere,_spoon,new Vector3(0,.006f,.102f),new Vector3(.021f,.012f,.025f),rice);
-            _bowl.localScale=_spoon.localScale=Vector3.one*_height;
+            var handle=Primitive("Handle",PrimitiveType.Cylinder,_spoon,new Vector3(0,0,.045f),new Vector3(.0082f,.045f,.0082f),wood);
+            handle.transform.localRotation=Quaternion.AngleAxis(90,Vector3.right);
+            Primitive("Handle end",PrimitiveType.Sphere,_spoon,Vector3.zero,Vector3.one*.0082f,wood);
+            Primitive("Spoon",PrimitiveType.Sphere,_spoon,new Vector3(0,0,CompanionPoseBridge.SpoonBowl),new Vector3(.027f,.008f,.038f),wood);
+            _bite=Primitive("Bite",PrimitiveType.Sphere,_spoon,new Vector3(0,.006f,CompanionPoseBridge.SpoonBowl),new Vector3(.021f,.012f,.025f),rice);
+            _bowl.localScale=_spoon.localScale=Vector3.zero;
             _props.SetActive(true);
         }
         catch { Dispose();throw; }
     }
-    internal void Apply(float seconds)
+    internal void ApplyBody(float seconds)
     {
         if(_props==null)return;
         float weight=Mathf.SmoothStep(0,1,Mathf.Clamp01(seconds/.7f))*Mathf.SmoothStep(0,1,Mathf.Clamp01((8-seconds)/.7f));
         var motion=CompanionMotionMath.Sample(CompanionMotionMath.Rice,seconds,8,weight);
         _bridge.Body(motion,_human,_root);
+        var head=_human["head"];
+        head.rotation=Quaternion.AngleAxis((8-10*motion.Lift)*weight,_root.right)*head.rotation;
+    }
+
+    // Aim at the final, smoothed mouth position, even while the head nods.
+    internal void ApplyHands(float seconds)
+    {
+        if(_props==null)return;
+        var motion=_bridge.Motion;
+        float weight=motion.Weight,lift=motion.Lift;
         Vector3 up=_root.up,forward=_root.forward,right=_root.right;
         Transform head=_human["head"],chest=_human.TryGetValue("chest",out var torso)?torso:_human["spine"];
-        float lift=motion.Lift;
-        // The pinned model's lips sit below and in front of its head pivot.
-        head.rotation=Quaternion.AngleAxis((8-10*lift)*weight,right)*head.rotation;
-        var bowl=chest.position+_height*(.233f*forward-.06f*up-.047f*right);
-        var support=_height*(.058f*up+.032f*right+.025f*forward);
-        _bridge.PoseHand(false,bowl-support,weight,up,right+.9f*forward,.11f);
-        _bowl.position=_human["leftHand"].position+support;
+        float scooping=(1-lift)*Mathf.Sin((seconds-.82f)*2.992f);
+        var bowl=chest.position+_height*((.231f-.011f*lift)*forward+(-.053f+.027f*lift)*up-.048f*right);
+        float visible=CompanionMotionMath.RicePropScale(weight);
+        _bowl.localScale=Vector3.one*(_height*.89f*visible);
+        _spoon.localScale=Vector3.one*(_height*visible);
+        var support=_height*(.05483f*up+.01742f*right+.03131f*forward);
+        // Travel around the flared apron as the bowl is raised and lowered.
+        var arc=forward*_height*(.116f*(1-weight));
+        _bridge.SupportBowl(bowl-support+arc,weight);
+        _bowl.position=_human["leftHand"].position+support-up*(_height*.040f*(1-visible));
         _bowl.rotation=Quaternion.LookRotation(forward,up);
-        var lips=_bridge.SpoonTarget(head,_height);
-        var bite=Vector3.Lerp(bowl+_height*(.032f*up+.011f*right),lips,lift);
-        var dir=Vector3.Lerp(-.125f*right-.068f*up-.038f*forward,-.101f*right-.012f*up-.109f*forward,lift).normalized;
-        var grip=_height*(.064f*up-.022f*right+.015f*forward);
-        // Handle starts behind the fingers. Use the solved wrist even when reach is limited.
-        _bridge.PoseHand(true,bite-grip-_height*.085f*dir,weight,-right+.2f*forward,up+.28f*forward,1);
-        _spoon.position=_human["rightHand"].position+grip-_height*.017f*dir;
+        var dir=Vector3.Lerp(-.135f*right-.066f*up-.047f*forward,-.101f*right-.016f*up-.109f*forward,lift).normalized;
+        var guide=Vector3.Lerp(.51f*up+.91f*forward-.24f*right,up+.15f*forward-.21f*right,lift);
+        dir=Quaternion.AngleAxis(Mathf.Lerp(-9f,0f,lift),up)*dir;
+        guide=Quaternion.AngleAxis(Mathf.Lerp(22f,16f,lift),dir)*guide;
+        // Only the front of the spoon reaches past the lips.
+        var lips=_bridge.SpoonTarget(head,_height)-dir*(_height*.010f);
+        var bite=Vector3.Lerp(bowl+_height*((.031f+.006f*scooping)*up+(.009f+.024f*scooping)*right),lips,lift);
+        var pinch=_bridge.HoldSpoon(bite,guide,_height,weight,ref dir);
+        _spoon.position=pinch-_height*(CompanionPoseBridge.SpoonTail*visible)*dir;
         _spoon.rotation=Quaternion.LookRotation(dir,up);
         if(_bite.activeSelf!=motion.HasBite)_bite.SetActive(motion.HasBite);
     }

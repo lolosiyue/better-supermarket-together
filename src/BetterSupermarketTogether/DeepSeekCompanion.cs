@@ -139,6 +139,12 @@ internal sealed partial class DeepSeekCompanion
         StaffWorld.Queue.ConfirmedWork=ObserveWork;
         StaffWorld.Queue.SupportVerified=ReliefObserved;
         AssistantStaff.ConfirmedWork=ObserveWork;
+        WorkWorld.StartDebrisStroke=ground=>
+        {
+            if(!_idleGestures.Value || Behavior.Frequency=="關" || !_avatar.Ready ||
+                !CompanionLife.CanPose(_bound,true))return 0f;
+            return _avatar.React(CompanionMotionMath.Rubble,ground)?CompanionMotionMath.SweepContact:0f;
+        };
         WorkWorld.ServiceStarted=clean=>
         {
             if(_idleGestures.Value && Behavior.Frequency!="關" && _avatar.Ready && CompanionLife.CanPose(_bound))

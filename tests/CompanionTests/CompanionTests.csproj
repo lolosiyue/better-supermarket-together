@@ -34,6 +34,7 @@
     <Compile Include="../../src/BetterSupermarketTogether/CompanionDispatchPolicy.cs" Link="CompanionDispatchPolicy.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/CompanionStaffCommands.cs" Link="CompanionStaffCommands.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/CompanionMotionMath.cs" Link="CompanionMotionMath.cs" />
+    <Compile Include="../../src/BetterSupermarketTogether/CompanionStride.cs" Link="CompanionStride.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/CompanionStoreControl.cs" Link="CompanionStoreControl.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/CompanionModelFile.cs" Link="CompanionModelFile.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/CompanionProtocol.cs" Link="CompanionProtocol.cs" />

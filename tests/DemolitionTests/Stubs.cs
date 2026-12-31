@@ -177,7 +177,7 @@ namespace BetterSupermarketTogether
         }
         internal Order _order=new();
         internal Action<bool> ServiceStarted=null;
-        private bool Reach(Vector3 p,out bool blocked,bool close)
+        private bool Reach(Vector3 p,out bool blocked,bool close,float range=1.85f)
         {blocked=false;_employee.transform.position=p;return true;}
         public CompanionProgress Tick(DemolitionJob job)=>BuildTick(job,out _);
     }

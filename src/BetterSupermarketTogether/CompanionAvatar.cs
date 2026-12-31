@@ -20,6 +20,7 @@ internal sealed class CompanionAvatar : MonoBehaviour
     private Animator _source;
     private CompanionPoseBridge _bridge;
     private CompanionSecondaryMotion _secondary;
+    private CompanionApronContact _apron;
     private CompanionRicePose _ricePose;
     private CompanionIdlePose _idlePose;
     private CompanionGazePolicy _gaze=new CompanionGazePolicy();
@@ -37,7 +38,7 @@ internal sealed class CompanionAvatar : MonoBehaviour
     internal Func<bool> WaveTaskFree;
     private bool WaveIdle => !GazeWorking && WaveTaskFree?.Invoke()==true && CompanionLife.NativeIdle(_employee);
     internal bool Waving => _idlePose?.IsWave==true && _wave.Settled;
-    private int _reportedPoses;
+    private long _reportedPoses;
     internal bool BeginIdlePose(int kind,Vector3? lookTarget=null)
     {
         if(!CanIdlePose)return false;
@@ -45,8 +46,9 @@ internal sealed class CompanionAvatar : MonoBehaviour
     }
     private bool StartPose(int kind,Vector3? target,bool visit)
     {
-        if((kind==CompanionMotionMath.Clean || kind==CompanionMotionMath.Fix ||
+        if((kind==CompanionMotionMath.Rubble || kind==CompanionMotionMath.Clean || kind==CompanionMotionMath.Fix ||
             kind==CompanionMotionMath.Wipe || kind==CompanionMotionMath.RubShoulder ||
+            kind==CompanionMotionMath.Unwind || kind==CompanionMotionMath.Fatigue ||
             kind==CompanionMotionMath.Praise || kind==CompanionMotionMath.Listen) &&
             !CompanionLife.CanPose(_employee,visit))return false;
         if(kind==5)
@@ -56,11 +58,14 @@ internal sealed class CompanionAvatar : MonoBehaviour
             if(Waving)return true;
             if(_idlePose!=null && !_idlePose.Light)return false;
         }
-        _idlePose=new CompanionIdlePose(kind,Time.time,target,visit);
+        // A glance that began while busy remains head-only for the whole
+        // reaction, even if the employee arrives at the destination mid-gesture.
+        bool headOnly=(kind==6 || kind==7) && !CompanionLife.CanPose(_employee,visit);
+        _idlePose=new CompanionIdlePose(kind,Time.time,target,visit,headOnly);
         // One diagnostic per gesture type per binding. Never log player input.
-        if((_reportedPoses & (1<<kind))==0)
+        if((_reportedPoses & (1L<<kind))==0)
         {
-            _reportedPoses|=1<<kind;
+            _reportedPoses|=1L<<kind;
             BetterSupermarketPlugin.Log.LogInfo($"Companion gesture started kind={kind} visit={visit} role={_employee.taskPriority} state={_employee.state} item={_employee.equippedItem}");
         }
         return true;
@@ -101,6 +106,13 @@ internal sealed class CompanionAvatar : MonoBehaviour
             _retry.Failed(Time.unscaledTime); return;
         }
         _source=candidate.Animator;
+        _hasCrouch=false;
+        foreach(var parameter in _source.parameters)
+            if(parameter.nameHash==CrouchFactor && parameter.type==AnimatorControllerParameterType.Float)
+            {
+                _hasCrouch=true;
+                break;
+            }
         _load = StartCoroutine(Load(path));
     }
 
@@ -198,7 +210,16 @@ internal sealed class CompanionAvatar : MonoBehaviour
                 var cull = d.UsesOutlineCulling((bool?)entry["doubleSided"] == true) ? CullMode.Back : CullMode.Off;
                 material.SetInt("_Cull", (int)cull);
             }
-            if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", .25f);
+            if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", .08f);
+            // The atlas already includes painted shadows. On a stripped Unlit shader,
+            // give only the painted layer some fill under the shop ceiling.
+            if (textureIndex>=0 && (bool?)entry["doubleSided"]==true &&
+                material.HasProperty("_EmissionMap") && material.HasProperty("_EmissionColor"))
+            {
+                material.SetTexture("_EmissionMap",material.mainTexture);
+                material.SetColor("_EmissionColor",Color.white*.32f);
+                material.EnableKeyword("_EMISSION");
+            }
             if (alpha == "MASK")
             {
                 material.EnableKeyword("_ALPHATEST_ON");
@@ -230,15 +251,19 @@ internal sealed class CompanionAvatar : MonoBehaviour
                 var attributes = primitive["attributes"];
                 var mesh = new Mesh { name = "DeepSeek primitive", indexFormat = IndexFormat.UInt32 };
                 _resources.Add(mesh);
-                mesh.vertices = d.Vectors((int)attributes["POSITION"],true);
+                var vertices=d.Vectors((int)attributes["POSITION"],true);
+                string part=(string)meshJson["name"];
+                mesh.vertices=vertices;
                 mesh.normals = d.Vectors((int)attributes["NORMAL"],true);
                 mesh.uv = d.Uvs((int)attributes["TEXCOORD_0"]);
-                mesh.boneWeights = d.Weights((int)attributes["JOINTS_0"],(int)attributes["WEIGHTS_0"]);
+                var skinWeights=d.Weights((int)attributes["JOINTS_0"],(int)attributes["WEIGHTS_0"]);
+                mesh.boneWeights=skinWeights;
+                var apronKeys=part=="dress3" ? new Vector3[4][] : null;
                 mesh.bindposes = bindPoses;
                 int materialIndex = (int)primitive["material"];
                 bool doubleSided = (bool?)d.Json["materials"][materialIndex]["doubleSided"] == true;
                 mesh.triangles = d.Indices((int)primitive["indices"], mesh.vertexCount,
-                    doubleSided, materials[materialIndex].HasProperty("_Cull"));
+                    doubleSided, materials[materialIndex].HasProperty("_Cull"), part=="Ink" ? CompanionCuffs.Lining : null);
                 if (primitive["targets"] is JArray targets)
                     for (int t = 0; t < targets.Count; t++)
                     {
@@ -247,12 +272,24 @@ internal sealed class CompanionAvatar : MonoBehaviour
                         if (deltas.Length != mesh.vertexCount) throw new IOException("Invalid morph target");
                         string name = (string)targetNames?[t] ?? "target_" + t;
                         mesh.AddBlendShapeFrame(name, 100f, deltas, null, null);
+                        if(apronKeys!=null)
+                        {
+                            int slot=name switch { "apronLeft"=>0, "apronRight"=>1, "apronHem"=>2, "apronFold"=>3, _=>-1 };
+                            if(slot>=0)apronKeys[slot]=deltas;
+                        }
                         if (t % 8 == 7) yield return null;
                     }
+                if(part=="body" || apronKeys!=null)
+                {
+                    if(_apron==null)_apron=new CompanionApronContact(bones,bindPoses);
+                    _apron.Sample(apronKeys!=null,vertices,skinWeights,apronKeys);
+                }
                 mesh.RecalculateBounds();
                 var obj = new GameObject("Mesh"); obj.transform.SetParent(transforms[n],false);
                 var renderer = obj.AddComponent<SkinnedMeshRenderer>();
                 renderer.sharedMesh = mesh; renderer.bones = bones; renderer.rootBone = transforms[(int)d.Json["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"]["hips"]["node"]];
+                // The base surface and ink shell share the exact same four-weight skin.
+                renderer.quality=SkinQuality.Bone4;
                 renderer.sharedMaterial = materials[materialIndex];
                 renderer.updateWhenOffscreen = true;
                 if (!byNode.TryGetValue(n, out var list)) byNode[n] = list = new List<SkinnedMeshRenderer>();
@@ -277,10 +314,61 @@ internal sealed class CompanionAvatar : MonoBehaviour
             if (renderer.enabled) { _hidden.Add(renderer); renderer.enabled = false; }
     }
 
+    // RPC item 5 uses one visual Tray child and two sibling IK markers.
+    // Only reposition this companion's child. The machine, box dummy, targets
+    // and networked item state stay in their native coordinate systems.
+    private Transform _trayVisual, _trayParent;
+    private Vector3 _trayHome;
+
+    private void ReleaseTray()
+    {
+        if(_trayVisual!=null && _trayParent!=null && _trayVisual.parent==_trayParent)
+            _trayVisual.localPosition=_trayHome;
+        _trayVisual=_trayParent=null;
+    }
+
+    private bool LowerTray(int equipped)
+    {
+        var item=equipped==5 && !_employee.employeeDismissed ? _employee.instantiatedOBJ : null;
+        var holder=item!=null ? item.transform : null;
+        // A pooled item can be reparented before the equipped-item field changes.
+        if(holder==null || !holder.IsChildOf(_employee.transform))
+        {
+            ReleaseTray();
+            return false;
+        }
+        if(_trayParent!=holder || _trayVisual==null || _trayVisual.parent!=holder)
+        {
+            ReleaseTray();
+            var tray=holder.Find("Tray");
+            if(tray==null)return false;
+            _trayVisual=tray;
+            _trayParent=holder;
+            _trayHome=tray.localPosition;
+        }
+        _trayVisual.localPosition=_trayHome+holder.InverseTransformVector(CompanionPoseBridge.TrayOffset(_employee.transform));
+        return true;
+    }
+
+    private bool _hasCrouch;
+    private static readonly int CrouchFactor=Animator.StringToHash("CrouchFactor");
+    private static readonly int WalkState=Animator.StringToHash("Walk");
+    private static readonly int RunState=Animator.StringToHash("Run");
+    private static bool IsTravel(int state) => state==WalkState || state==RunState;
+    private bool Travelling()
+    {
+        if(_source==null || !_source.isActiveAndEnabled || !_source.isInitialized || _source.layerCount==0)return false;
+        // BaseController also blends CrouchWalking into Walk and Run.
+        if(_hasCrouch && _source.GetFloat(CrouchFactor)>.22f)return false;
+        if(IsTravel(_source.GetCurrentAnimatorStateInfo(0).shortNameHash))return true;
+        return _source.IsInTransition(0) && IsTravel(_source.GetNextAnimatorStateInfo(0).shortNameHash);
+    }
+
     private void LateUpdate()
     {
-        if (_bridge == null || _visual == null || !_visual.activeSelf) return;
-        if (!_bridge.Apply(_employee!=null && _employee.equippedItem>=1 && _employee.equippedItem<=5))
+        if (_bridge == null || _visual == null || !_visual.activeSelf || _employee==null) { ReleaseTray();_brush?.Hide();return; }
+        var equipped = _employee.equippedItem;
+        if (!_bridge.Apply(equipped>=1 && equipped<=5,LowerTray(equipped),Travelling()))
         { Release(); _retry.Reset(); Status="員工模型已變更，正在重新載入外觀。"; return; }
         // Use the same bounded base during work and idle. A state change can no
         // longer switch between an unfiltered native key and a forward-looking head.
@@ -306,7 +394,8 @@ internal sealed class CompanionAvatar : MonoBehaviour
                 else if (_idlePose.IsHighFive && CompanionLife.Moving(_employee)) _idlePose.Stop(Time.time);
                 else if (!_idlePose.Light && !_idlePose.IsHighFive &&
                     !CompanionLife.CanPose(_employee,_idlePose.IsVisit)) _idlePose.Stop(Time.time);
-                if (!_idlePose.Apply(Time.time,_bridge,_human,_employee.transform,held)) _idlePose=null;
+                bool headOnly=held || _idlePose.Light && !CompanionLife.CanPose(_employee,_idlePose.IsVisit);
+                if (!_idlePose.Apply(Time.time,_bridge,_human,_employee.transform,headOnly)) _idlePose=null;
             }
         }
         if(_employee!=null && _idlePose==null && _ricePose==null)
@@ -330,14 +419,53 @@ internal sealed class CompanionAvatar : MonoBehaviour
             }
         }
         else _loadWeight=_stillWeight=0;
-        _ricePose?.Apply(Time.time-_riceStarted);
+        _ricePose?.ApplyBody(Time.time-_riceStarted);
         ApplyGaze();
         _bridge.SmoothHead(Time.deltaTime);
+        _ricePose?.ApplyHands(Time.time-_riceStarted);
         var motion=_bridge.Motion;
         var face=Face.Update(Time.time,Time.deltaTime,motion);
         _faceRig?.Apply(face);
-        _secondary?.Apply(Time.deltaTime,motion);
+        _secondary?.Apply(Time.deltaTime,motion,_bridge.HairSweep);
+        _apron?.Apply(_bridge,_employee.transform,_human["hips"]);
+        ApplyDebrisVisual(motion);
     }
+
+    private float _sweepAngle, _sweepVelocity;
+    private CompanionSweepBrush _brush;
+    private bool _brushUnavailable;
+    private void ApplyDebrisVisual(CompanionMotionMath.Pose pose)
+    {
+        bool sweeping=_idlePose?.IsRubble==true;
+        if(!sweeping && _brush!=null)_brush.Hide();
+        if(!sweeping && (_employee.equippedItem!=0 || _ricePose!=null || _idlePose!=null))
+        { _sweepAngle=_sweepVelocity=0;return; }
+        if(!sweeping && Mathf.Abs(_sweepAngle)<.1f && Mathf.Abs(_sweepVelocity)<1f)
+        { _sweepVelocity=_sweepAngle=0;return; }
+        var frame=_employee.transform;
+        var feet=(_human["leftFoot"].position+_human["rightFoot"].position)*.5f;
+        Vector3 flat=Vector3.ProjectOnPlane((_idlePose?.GroundTarget??feet)-feet,frame.up);
+        float desired=flat.sqrMagnitude>.0025f ? Vector3.SignedAngle(frame.forward,flat,frame.up) : 0;
+        _sweepAngle=Mathf.SmoothDampAngle(_sweepAngle,desired,ref _sweepVelocity,.15f,420f,Time.deltaTime);
+        _sweepAngle=Mathf.DeltaAngle(0,_sweepAngle);
+        // Apply resets the visual root each frame. Pivot just the skin around the
+        // midpoint of the feet, never the networked employee, hitbox or NavMeshAgent.
+        _visual.transform.RotateAround(feet,frame.up,_sweepAngle);
+        if(!sweeping || _brushUnavailable)return;
+        try
+        {
+            _brush??=new CompanionSweepBrush();
+            var forward=Quaternion.AngleAxis(_sweepAngle,frame.up)*frame.forward;
+            var height=_bridge.BindHeight;
+            _brush.Place(feet,forward,frame.up,_human["rightHand"].position,height,flat.magnitude,pose);
+        }
+        catch(Exception ex)
+        {
+            _brushUnavailable=true;_brush?.Dispose();_brush=null;
+            BetterSupermarketPlugin.Log.LogWarning("Sweep brush unavailable: "+ex.GetType().Name);
+        }
+    }
+    private void OnDisable() { ReleaseTray();_brush?.Hide(); }
 
     // Additive head/neck look-at over the native pose; poses and eating take precedence.
     private void ApplyGaze()
@@ -388,13 +516,15 @@ internal sealed class CompanionAvatar : MonoBehaviour
     private void Release()
     {
         _wave.Reset();
+        ReleaseTray();
         _reportedPoses=0;
+        _brush?.Dispose();_brush=null;_brushUnavailable=false;_sweepAngle=_sweepVelocity=0;
         _gaze = new CompanionGazePolicy();
         Face.ClearGaze();
         _gazeYaw=_gazePitch=0;
         GazeAvailable=GazeWorking=false;
         EndRicePose();_idlePose=null;_human=null; Portrait=null;_faceRig=null;
-        _bridge?.Restore(); _bridge=null; _secondary=null;
+        _bridge?.Restore(); _bridge=null; _secondary=null; _apron=null;
         foreach (var renderer in _hidden) if (renderer != null) renderer.enabled=true;
         _hidden.Clear();
         if (_visual != null) { _visual.SetActive(false); Destroy(_visual); }
@@ -452,9 +582,9 @@ internal sealed class CompanionAvatar : MonoBehaviour
             return data;
         }
 
-        internal int[] Indices(int index, int vertexCount, bool doubleSided = false, bool canDisableCulling = true) =>
+        internal int[] Indices(int index, int vertexCount, bool doubleSided = false, bool canDisableCulling = true, int[] lining = null) =>
             Accessor(index, "SCALAR", 1).Triangles(vertexCount,
-                CompanionMeshAccessor.NeedsBackfaces(doubleSided, canDisableCulling));
+                CompanionMeshAccessor.NeedsBackfaces(doubleSided, canDisableCulling), lining);
 
         internal BoneWeight[] Weights(int joints, int weights)
         {

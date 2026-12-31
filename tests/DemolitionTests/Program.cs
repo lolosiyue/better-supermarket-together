@@ -85,6 +85,18 @@ internal static class Program
         Start();CompanionWorkWorld.Player.Allowed=false;c.PreviewBuild();Check(!c.QuoteReady,"native demolition permission required");
         Start();pillar[0].gameObject.Visible=false;c.PreviewBuild();c.ConfirmBuild();
         Check(c.Job.Total==1 && c.Job.Budget==50,"hidden regions excluded from quote");
+        Start();DemolishDebrisControl.Spawn(5);
+        int strokes=0;float aim=0;
+        c.WorkWorld.StartDebrisStroke=target=>{strokes++;aim=target.x;return .94f;};
+        c.ToggleSweep();c.Sweep();Tick();
+        Check(strokes==0 && Calls.Count==0,"stop before reaching for rubble");
+        Tick();Tick(.91f);
+        Check(strokes==1 && aim==5 && Calls.Count==0,"aim at actual fragment and wait for brush contact");
+        Tick(.04f);
+        Check(Calls.SequenceEqual(["clear"]),"remove one piece at contact");
+        Tick(.50f);
+        Check(strokes==1 && Calls.Count==1,"do not restart the stroke during recovery");
+        Check(Finish()==CompanionProgress.Complete && strokes==3 && Calls.Count==3,"one full stroke per fragment");
         Start();DemolishDebrisControl.Spawn(5);c.Sweep();Check(c.Job==null,"automatic cleanup defaults off");
         c.ToggleSweep();c.Sweep();Check(c.Job!=null && !c.Job.Paid && !c.Job.Strike(),"cleanup job cannot strike a pillar");
         Check(Finish()==CompanionProgress.Complete && Calls.SequenceEqual(["clear","clear","clear"]) &&

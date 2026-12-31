@@ -24,7 +24,8 @@ internal sealed class DemolitionJob : ICompanionOrder
     internal bool Paid;
     internal int Day,Done,Cleared,Total;
     internal double Budget,Spent;
-    internal float Expires,NextScan;
+    internal float Expires,NextScan,SettleAt;
+    internal bool Sweeping;
     internal Part Current;
     internal Transform Piece;
     internal DemolishDebrisControl Heap;

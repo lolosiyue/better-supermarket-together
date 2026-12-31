@@ -8,6 +8,13 @@ $ErrorActionPreference = 'Stop'
 $env:NuGetAudit='false'
 & (Join-Path $PSScriptRoot 'build.ps1') -GameDir $GameDir
 $version = ([xml](Get-Content (Join-Path $PSScriptRoot 'BetterSupermarketTogether.csproj') -Raw)).Project.PropertyGroup.Version
+if ($WithTideStar) {
+    $vrm = Join-Path $PSScriptRoot 'assets/companion/DeepSeek-chan.vrm'
+    if (!(Test-Path -LiteralPath $vrm -PathType Leaf) -or
+        (Get-FileHash -LiteralPath $vrm).Hash -ne '3706e15dd21d4ddb0f2f226675741466421f2e896d5c9f83443df4030fc5dc35') {
+        throw "Expected Tide Star $version. Run ./download-model.ps1 to obtain the matching model."
+    }
+}
 $artifactDir = Join-Path $PSScriptRoot 'artifacts'
 [void][IO.Directory]::CreateDirectory($artifactDir)
 function Write-BstArchive([string]$name, [System.Collections.IDictionary]$files) {
@@ -53,15 +60,15 @@ $main=[ordered]@{
     'INSTALL.en.md' = 'docs/INSTALL.en.md'
     'INSTALL.zh-TW.md' = 'docs/INSTALL.zh-TW.md'
 }
-Write-BstArchive "BetterSupermarketTogether-$version-Nexus" $main
+Write-BstArchive "BetterSupermarketTogether-$version-Mod-Only" $main
 if ($WithTideStar) {
-    $vrm='assets/companion/DeepSeek-chan.vrm'
-    if ((Get-FileHash -LiteralPath (Join-Path $PSScriptRoot $vrm)).Hash -ne '1ec07b45487a13b0626c807e9b2d49d5ba70685b4985f3a9ef9b04399a512e39') {throw 'Expected Tide Star 1.23.0'}
     $model=[ordered]@{}
     foreach ($file in 'DeepSeek-chan.vrm','LICENSE','NOTICE.txt','README.en.md') {
         $model["$prefix/Companion/$file"]="assets/companion/$file"
     }
     Write-BstArchive "Tide-Star-$version" $model
+    # Build from the two allowlists, without nested archives or a second loose VRM.
+    Write-BstArchive "BetterSupermarketTogether-$version-Nexus-With-Tide-Star" ($main + $model)
 }
 if ($WithSeparateBridge) {
     $pkg=Get-Content (Join-Path $PSScriptRoot 'harness-bridge/package.json') -Raw | ConvertFrom-Json

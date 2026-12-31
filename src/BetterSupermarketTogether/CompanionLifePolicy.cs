@@ -5,12 +5,17 @@ internal sealed class CompanionLifePolicy
     private double _idleSince=-1,_helpAt,_companyAt;
     private double _stillSince=-1,_gestureAt,_lightAt;
     private int _nextFull,_nextLight;
-    private bool _initialized;
+    private bool _initialized, _rubEyes, _rollShoulders;
+    internal int CoolDownPose()
+    {
+        _rollShoulders=!_rollShoulders;
+        return _rollShoulders ? CompanionMotionMath.Unwind : 4;
+    }
     internal void Reset()
     {
         _initialized=false;_idleSince=_stillSince=-1;
         _helpAt=_gestureAt=_companyAt=_lightAt=0;
-        _nextFull=_nextLight=0;
+        _nextFull=_nextLight=0;_rubEyes=_rollShoulders=false;
     }
     internal void Observe(double now,bool idle)
     {
@@ -29,7 +34,7 @@ internal sealed class CompanionLifePolicy
         _gestureAt=Math.Max(_gestureAt,now+2);_lightAt=Math.Max(_lightAt,now+2);
     }
 
-    internal static bool Light(int kind)=>kind==CompanionMotionMath.EarFlick || kind==1 || kind==3 || kind==6 || kind==7;
+    internal static bool Light(int kind)=>kind==CompanionMotionMath.EarFlick || kind==1 || kind==3;
     internal static bool CanPose(int role,int state,int held,bool moving,bool requested)
     {
         if(moving || held!=0)return false;
@@ -56,7 +61,7 @@ internal sealed class CompanionLifePolicy
                 int id=(_nextFull+i)%3;
                 if(id==0 && p.Stretch)return 0;
                 if(id==1 && p.Skirt)return 2;
-                if(id==2 && tired && p.YawnOn)return 8;
+                if(id==2 && tired && p.YawnOn)return _rubEyes ? CompanionMotionMath.Fatigue : 8;
             }
         }
         if(now<_lightAt)return -1;
@@ -76,6 +81,7 @@ internal sealed class CompanionLifePolicy
         }
         else
         {
+            if(kind==8 || kind==CompanionMotionMath.Fatigue)_rubEyes=kind==8;
             _nextFull=kind==0?1:kind==2?2:0;
             _gestureAt=now+(sparse?180+180*r:14+8*r);
             _lightAt=Math.Max(_lightAt,now+(sparse?60:8));

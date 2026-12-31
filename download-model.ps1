@@ -1,17 +1,27 @@
 # PowerShell 7. Download only the pinned Tide Star release into the source checkout.
-param()
+param([string]$ArchivePath)
 $ErrorActionPreference = 'Stop'
 $assetDir = Join-Path $PSScriptRoot 'assets\companion'
 $target = Join-Path $assetDir 'DeepSeek-chan.vrm'
 $tmp = "$target.$([guid]::NewGuid().ToString('N'))"
-$expected = '1ec07b45487a13b0626c807e9b2d49d5ba70685b4985f3a9ef9b04399a512e39'
-$uri = 'https://github.com/lolosiyue/better-supermarket-together/releases/download/v1.23.0/Tide-Star-1.23.0.zip'
+$expected = '3706e15dd21d4ddb0f2f226675741466421f2e896d5c9f83443df4030fc5dc35'
+$uri = 'https://github.com/lolosiyue/better-supermarket-together/releases/download/v1.23.3/Tide-Star-1.23.3.zip'
 try {
-    Invoke-WebRequest -Uri $uri -OutFile "$tmp.zip"
-    $archive = [IO.Compression.ZipFile]::OpenRead("$tmp.zip")
+    if (!$ArchivePath -and (Test-Path -LiteralPath $target -PathType Leaf) -and
+        (Get-FileHash -LiteralPath $target).Hash -eq $expected) {
+        Write-Output 'Verified local Tide Star 1.23.3.'
+        return
+    }
+    if ($ArchivePath) {
+        $zipPath = (Resolve-Path -LiteralPath $ArchivePath -ErrorAction Stop).Path
+    } else {
+        $zipPath = "$tmp.zip"
+        Invoke-WebRequest -Uri $uri -OutFile $zipPath
+    }
+    $archive = [IO.Compression.ZipFile]::OpenRead($zipPath)
     try {
         $entry = $archive.GetEntry('BepInEx/plugins/BetterSupermarketTogether/Companion/DeepSeek-chan.vrm')
-        if (!$entry -or $entry.Length -ne 40639820) { throw 'Missing or invalid Tide Star model.' }
+        if (!$entry -or $entry.Length -ne 38503676) { throw 'Missing or invalid Tide Star model.' }
         [IO.Compression.ZipFileExtensions]::ExtractToFile($entry,$tmp)
     } finally { $archive.Dispose() }
     if ((Get-FileHash -LiteralPath $tmp).Hash -ne $expected) { throw 'Model checksum mismatch.' }

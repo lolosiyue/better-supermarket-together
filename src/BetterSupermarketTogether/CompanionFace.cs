@@ -53,12 +53,12 @@ internal sealed class CompanionFaceRig
         _presets["happyEyes"] = smilingEyes;
         _presets["smileWide"] = openSmile;
         _presets["smileSoft"] = closedSmile;
-        // Both the fin and its ink shell carry these authored morphs.
+        // Head fins and apron panels have separate silhouette shells. Drive both layers.
         foreach(var list in byNode.Values)
             foreach(var renderer in list)
             {
                 if(renderer==null || renderer.sharedMesh==null)continue;
-                foreach(var key in new[]{"earL","earR"})
+                foreach(var key in new[]{"earL","earR","apronLeft","apronRight","apronHem","apronFold"})
                 {
                     int index=renderer.sharedMesh.GetBlendShapeIndex(key);
                     if(index<0) continue;

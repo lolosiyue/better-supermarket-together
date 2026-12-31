@@ -122,12 +122,14 @@ internal sealed partial class CompanionWorkWorld
         if(to=="wait")return "在指定位置等候";
         return "持續跟隨房主";
     }
-    private bool Reach(Vector3 point,out bool blocked,bool close=false)
+    private bool Reach(Vector3 point,out bool blocked,bool close=false,float range=1.85f)
     {
         var route=new EmployeeNavigation(_employee.gameObject);
         blocked=!route.Ready || Time.time>_order.Deadline;
         if(blocked)return false;
-        if(close?route.IsNear(point,1.85f):route.IsAt(point))
+        if(close && range<1.85f)
+            range=Math.Max(range,_employee.GetComponent<NavMeshAgent>().stoppingDistance+.12f);
+        if(close?route.IsNear(point,range):route.IsAt(point))
         {
             var agent=_employee.GetComponent<NavMeshAgent>();
             if(!_order.Arrived){agent.ResetPath();agent.isStopped=true;_order.Arrived=true;}

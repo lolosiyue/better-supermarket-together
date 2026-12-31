@@ -179,7 +179,7 @@ namespace UnityEngine
         public static bool CheckBox(Vector3 a,Vector3 b,Quaternion c,int mask,QueryTriggerInteraction q)=>Blocked;
     }
 }
-namespace UnityEngine.AI {public class NavMeshAgent {public bool isStopped;public void ResetPath(){}}}
+namespace UnityEngine.AI {public class NavMeshAgent {public float stoppingDistance=0;public bool isStopped;public void ResetPath(){}}}
 namespace StarterAssets
 {
     public class FirstPersonController

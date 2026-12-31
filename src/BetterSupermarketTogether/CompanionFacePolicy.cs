@@ -106,6 +106,9 @@ internal sealed class CompanionFacePolicy
             _output[Visemes[i]] = _mouth[i] * (1 - .5 * expressive);
         }
         _output["earL"]=pose.EarL; _output["earR"]=pose.EarR;
+        // Assign zero as well, so interrupting the animation releases the hem.
+        _output["apronLeft"]=pose.ApronLeft; _output["apronRight"]=pose.ApronRight;
+        _output["apronHem"]=pose.ApronHem; _output["apronFold"]=pose.ApronFold;
         if (pose.Weight>0)
         {
             // Keep eyelids and mouth independent of the full-face VRM presets.

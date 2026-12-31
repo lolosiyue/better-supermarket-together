@@ -1,17 +1,21 @@
-DeepSeek 娘 / Tide Star 1.23.0
+DeepSeek 娘 / Tide Star 1.23.3
 Character 溟月 — 上善无形 https://www.bilibili.com/opus/1231977657712771073
 Maid design — ZipZipPipe https://t.bilibili.com/1231980045693616162
 3D model — xxxxxxur
 https://github.com/xxxxxxur/deepseek-blender-model/tree/c6b79fcc3323fb7882ca00db67ca676098582115
 Tide Star adaptation — lolosiyue
-https://github.com/lolosiyue/better-supermarket-together/releases/tag/v1.23.0
+https://github.com/lolosiyue/better-supermarket-together/releases/tag/v1.23.3
 Changes include the star accessory, baked materials, facial expressions,
 humanoid mapping, spring chains and VRM conversion for the companion.
+The 1.23.2 revision adjusts the bind pose, weights, hair silhouette, skirt
+attachments and outlines. The star, headband and face follow the head rig.
+Version 1.23.3 adds independent apron folds and lace movement, with
+matching outlines, and adjusts cheeks, lower lip and jaw expressions.
 
 This model is shared under CC BY-NC-SA 4.0.
 https://creativecommons.org/licenses/by-nc-sa/4.0/
 Keep attribution, identify changes, use only for noncommercial purposes
 and share adaptations under the same license. See LICENSE for full terms.
 The separate mod code license does not cover this model.
-DeepSeek-chan.vrm (40,639,820 bytes)
-SHA-256 1ec07b45487a13b0626c807e9b2d49d5ba70685b4985f3a9ef9b04399a512e39
+DeepSeek-chan.vrm (38,503,676 bytes)
+SHA-256 3706e15dd21d4ddb0f2f226675741466421f2e896d5c9f83443df4030fc5dc35

@@ -19,7 +19,7 @@ public class BetterSupermarketPlugin : BaseUnityPlugin
 
 	public const string PluginName = "Better Supermarket Together";
 
-	public const string PluginVersion = "1.23.0";
+	public const string PluginVersion = "1.23.3";
 
     internal DeepSeekCompanion Companion { get; private set; }
 

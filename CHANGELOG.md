@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.23.3
+
+- 新增含星飾模型的完整安裝包，解壓一次即可。另提供純 MOD 和單獨模型包。程式碼採 MIT，星飾模型採 CC BY-NC-SA 4.0。
+- The new all-in-one ZIP includes the mod (MIT) and Tide Star (CC BY-NC-SA 4.0). Separate mod and model downloads remain available.
+- DLL 檔案版本為 1.23.3.1，搭配 1.23.3 星飾模型。袖口加上內襯，遮住手腕切邊。行走與跑步依實際位移調整跨步、落腳和擺臂。吃白飯時三指握匙，另一手順著碗底托住。只調整 DeepSeek 娘的外觀動作。
+- File build 1.23.3.1 uses the same Tide Star 1.23.3 model. Lined cuffs hide the open edges of the wrists. Step timing and arm swing track movement. The companion cradles the bowl and grips the spoon with three fingers, following the final head pose at each bite.
+
+- 星飾模型和 MOD 請一起更新。圍裙左右側、下襬和摺痕可分開移動，輪廓線同步。整理時雙手隨當下布面調整。
+- 待機會呼吸和換重心，行走和跑步時手臂漸進換姿。清理時右手握刷、左手扶起圍裙。端碗、握匙、擦汗、揉肩、揮手和維修都調整了手腕及手肘。
+- 害羞、歪頭、傾聽、疲倦和放鬆各有專屬動作。調整說話和表情時下巴、嘴唇及臉頰的連動。原版舞步和倒地動作也會依星飾版的頭髮與髮箍調整手臂。
+- 只有 DeepSeek 娘手上的托盤及雙手一起降低 36.5 公分。原生員工、機台、任務和存檔不受這項調整影響。
+- Use the matching 1.23.3 mod and model. Both hands follow the apron as the panel lifts, smooths out and settles. The companion shifts her weight at rest and eases into running. The free hand gathers the apron while sweeping. Updated finger grips, wrist and elbow motion, facial shapes and five body reactions. Native emotes now accommodate the longer hair and headband. Lowered her handheld tray and grips by 36.5 cm without moving machine trays or other employees.
+
+## 1.23.2
+
+- 星飾模型和 MOD 請同時更新。重新綁定星飾、髮箍、長髮和裙腰，修正嘴部與服裝正面的重疊描邊。
+- 放鬆雙臂時避開裙擺，跑步時抬膝帶動前裙。調整翻掌、拇指握刷、端碗和湯匙握點。保留原版搬運定位和員工移動。
+- 睫毛跟隨左右眼閉合，修正眉毛連動與袖口穿出。讓雙手按原版貨箱和托盤握點分別調整掌心、拇指和指尖。
+- 放下物品時，手腕從上一個握點移開，避免轉身時突然穿過圍裙。跨大步和深蹲時，裙側、雙臂和腰部一起調整。
+- Pair this build with Tide Star 1.23.2. Reworked skin weights, hair and skirt dynamics, arm and hand poses, and the mouth outline. Eyelashes now follow each blink. Cuff coverage and grip poses were adjusted for boxes and trays. Wrists follow the previous grip through release, including turns. The optional model remains a separate download.
+
+## 1.23.1
+
+- 清理碎片時朝向目標、屈膝，用短刷掃過碎片再起身。改善頭部銜接和動態骨鏈穩定度。
+- The companion bends and sweeps rubble with a short brush. Updated head tracking and spring motion.
+
 ## 1.23.0
 
 - 獨立安裝包不含角色模型和 Harness 插件。同版提供星飾版 Tide Star 選用包，已移除舊模型設定。調整吃飯、打呵欠、擦汗和耳鰭動作。未安裝時保留原生外觀。

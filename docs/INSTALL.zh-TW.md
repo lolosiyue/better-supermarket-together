@@ -1,6 +1,12 @@
-# Better Supermarket Together 1.23.0
+# Better Supermarket Together 1.23.3
 
 Windows 64 位元 · 單人或房主使用 · 繁體中文及英文 · 非官方 MOD
+
+## 選擇下載檔
+
+- **想看到 DeepSeek 娘**　只裝 `BetterSupermarketTogether-1.23.3-Nexus-With-Tide-Star.zip`。MOD、翻譯、模型和兩份授權已放在正確位置，無須再裝另外兩包。
+- **想用原生外觀**　只裝 `BetterSupermarketTogether-1.23.3-Mod-Only.zip`。若先前裝過模型，請在安裝前把舊的 `Companion` 資料夾移到遊戲外。
+- **已有 1.23.3 純 MOD**　只需補裝 `Tide-Star-1.23.3.zip`。模型包無法單獨啟動 MOD。
 
 ## 載入商店前
 
@@ -8,20 +14,22 @@ Windows 64 位元 · 單人或房主使用 · 繁體中文及英文 · 非官方
 
 1. 關閉遊戲。在遊戲根目錄安裝 [BepInEx 5 Windows x64](https://github.com/BepInEx/BepInEx/releases/tag/v5.4.23.2)，啟動一次再退出。已安裝可略過。
 2. 從 Steam 瀏覽遊戲本機檔案，將 ZIP 裡的 BepInEx 合併到遊戲執行檔所在的資料夾。檢查 `BepInEx/plugins/BetterSupermarketTogether/BetterSupermarketTogether.dll` 和翻譯 TSV 是否在一起。避免多套一層 BepInEx。
-3. 升級時一起更新 DLL 和 TSV，移走舊 AutoRestock2230.dll 或重複 DLL。保留遊戲設定，舊模型請移到遊戲外。升級後每家店要重新確認 Harness 連線。
+3. 升級前先移走舊 AutoRestock2230.dll 或重複 DLL，保留設定。升級時一起更新 DLL 和 TSV，完整包也要一併取代舊的模型及署名文件。使用 Harness 時請檢查每家店的連線。
 4. 以房主載入，按 F9 檢查版本、F10 調整設定、F7 管理同伴。其他玩家無須安裝。多人房請先與朋友確認自動化安排。
 
 ## 離線試用
 
 點員工指派工作。空手時按左 Shift + F6 呼叫她，瞄準貨架或箱子按 F6 交代工作。F7 可查看工作計畫、自主調度及賣場規劃師。F8 切換資訊顯示。F11 會寫入詳細診斷到 BepInEx/LogOutput.log，分享前請檢查私人內容。
 
-## 選用外觀
+## 星飾外觀
 
-本版只支援星飾版。關閉遊戲，將 [Tide-Star-1.23.0.zip](https://github.com/lolosiyue/better-supermarket-together/releases/download/v1.23.0/Tide-Star-1.23.0.zip) 的 BepInEx 資料夾合併到遊戲根目錄，取代舊模型與署名文件。主包可單獨使用。遊戲不會下載模型，檔案缺少或驗證失敗時會顯示原生員工。只有房主看得到星飾外觀。
+完整包已含模型。分開安裝時請使用同為 1.23.3 的 MOD 和模型，將各自的 BepInEx 資料夾合併到遊戲根目錄。只有房主看得到星飾外觀。遊戲不會下載模型，缺檔或驗證失敗時會顯示原生員工。
+
+若房主仍看到原生外觀，請先在 F7 確認綁定，再檢查下方路徑。升級會保留舊設定，請確認設定檔的 `[Companion]` 內為 `UseDeepSeekAvatar = true`。
 
 `BepInEx/plugins/BetterSupermarketTogether/Companion/DeepSeek-chan.vrm`
 
-40,639,820 bytes · SHA-256 `1ec07b45487a13b0626c807e9b2d49d5ba70685b4985f3a9ef9b04399a512e39`
+38,503,676 bytes · SHA-256 `3706e15dd21d4ddb0f2f226675741466421f2e896d5c9f83443df4030fc5dc35`
 
 [溟月 · 上善无形](https://www.bilibili.com/opus/1231977657712771073) · [Maid design · ZipZipPipe](https://t.bilibili.com/1231980045693616162) · [3D · xxxxxxur](https://github.com/xxxxxxur/deepseek-blender-model/tree/c6b79fcc3323fb7882ca00db67ca676098582115) · Tide Star adaptation by lolosiyue · [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)
 
@@ -37,4 +45,4 @@ Windows 64 位元 · 單人或房主使用 · 繁體中文及英文 · 非官方
 
 退出遊戲、備份後，把插件資料夾移到 BepInEx 外，保留設定以便復原。改名、採購和拆除等已存變更仍會保留。擴充過的員工陣列即使解僱後仍可能超過原版讀檔容量。使用過額外名額的商店，建議回復安裝前備份再用原版遊玩。若讀取失敗，請勿覆寫存檔，請還原對應 MOD、設定及備份。
 
-程式碼採 MIT，包含 AI 協助製作的程式及文字。未附遊戲組件、BepInEx、模型或 Harness 插件。[原始碼與問題回報](https://github.com/lolosiyue/better-supermarket-together)。
+程式碼採 MIT。星飾模型另採 CC BY-NC-SA 4.0，署名、修改說明和授權全文位於 `Companion/NOTICE.txt` 及 `Companion/LICENSE`。AI 工具參與程式、文字和模型調整。各包均未附遊戲組件、BepInEx 核心或 Harness 插件。[原始碼與問題回報](https://github.com/lolosiyue/better-supermarket-together)。

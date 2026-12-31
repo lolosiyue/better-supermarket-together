@@ -4,6 +4,10 @@ namespace BetterSupermarketTogether;
 
 internal sealed partial class CompanionWorkWorld
 {
+    // A positive delay means the avatar took ownership of this one visual stroke.
+    // Clearance itself stays in the host job, with the usual permission and piece checks.
+    internal System.Func<Vector3,float> StartDebrisStroke { get; set; }
+
     private bool ApproachBuild(Transform target,out Vector3 point)
     {
         var nav=new EmployeeNavigation(_employee.gameObject);
@@ -36,7 +40,12 @@ internal sealed partial class CompanionWorkWorld
             job.Done++;job.Parts.Remove(job.Current);job.Current=null;job.Sent=false;job.Heaps=null;
         }
         if(now<job.NextScan)return CompanionProgress.Running;
-        if(!job.LivePiece()){job.Piece=null;job.Heap=null;}
+        if(!job.LivePiece())
+        {
+            if(job.Sweeping && job.Piece!=null && now<_order.Due+.56f)
+                return CompanionProgress.Running;
+            job.Piece=null;job.Heap=null;
+        }
         if(job.Current!=null && !job.Matches(job.Current,true))
         {
             if(job.Matches(job.Current,false))
@@ -60,12 +69,13 @@ internal sealed partial class CompanionWorkWorld
                 detail=job.Label;return CompanionProgress.Complete;
             }
             var target=job.Current?.Target??job.Piece;
+            job.SettleAt=0;job.Sweeping=false;
             _order.Due=0;_order.NextMove=0;_order.Arrived=false;_order.Deadline=now+75;
             if(!ApproachBuild(target,out _order.Point))return SkipBuild(job);
         }
-        if(!Reach(_order.Point,out bool blocked,true))
+        if(!Reach(_order.Point,out bool blocked,true,job.Current==null ? .76f : 1.85f))
         {
-            _order.Due=0;
+            _order.Due=0;job.SettleAt=0;job.Sweeping=false;
             return blocked?SkipBuild(job):CompanionProgress.Running;
         }
         var actual=job.Current?.Target??job.Piece;
@@ -73,14 +83,29 @@ internal sealed partial class CompanionWorkWorld
             return SkipBuild(job);
         if(_order.Due==0)
         {
-            _order.Due=now+(job.Current==null ? .5f : 1f);
-            ServiceStarted?.Invoke(job.Current==null);
+            if(job.Current==null)
+            {
+                // ResetPath can leave residual velocity on the arrival frame.
+                if(job.SettleAt==0){job.SettleAt=now+.12f;return CompanionProgress.Running;}
+                if(now<job.SettleAt)return CompanionProgress.Running;
+                var ground=DemolitionJob.Ground(actual,_employee.transform.position.y);
+                float contact=StartDebrisStroke?.Invoke(ground)??0;
+                job.Sweeping=contact>0;
+                _order.Due=now+(job.Sweeping?contact:.5f);
+            }
+            else
+            {
+                _order.Due=now+1f;
+                ServiceStarted?.Invoke(false);
+            }
             return CompanionProgress.Running;
         }
         if(now<_order.Due)return CompanionProgress.Running;
         if(job.Current==null)
         {
             if(!job.ClearPiece()){detail="碎片狀態未確認，已停止本輪清理。";return CompanionProgress.Failed;}
+            // Let the arm withdraw and the knees straighten before the next target.
+            if(job.Sweeping)job.NextScan=now+.56f;
             job.Piece=null;job.Heap=null;
         }
         else

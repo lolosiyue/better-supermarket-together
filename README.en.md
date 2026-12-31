@@ -1,10 +1,16 @@
 # Better Supermarket Together
 
-**1.23.0 | Tide Star**
+**1.23.3 | Tide Star**
+
+**[Download the mod with Tide Star](https://github.com/lolosiyue/better-supermarket-together/releases/download/v1.23.3/BetterSupermarketTogether-1.23.3-Nexus-With-Tide-Star.zip)** · [Mod only](https://github.com/lolosiyue/better-supermarket-together/releases/download/v1.23.3/BetterSupermarketTogether-1.23.3-Mod-Only.zip) · [Model only](https://github.com/lolosiyue/better-supermarket-together/releases/download/v1.23.3/Tide-Star-1.23.3.zip)
+
+Install the complete package once for the companion appearance. If you already have the 1.23.3 mod, you only need the matching model. Her steps and arm swing follow her speed. On a rice break she cradles the bowl in her left hand and holds the spoon with three fingers.
+
+Both hands follow the moving apron as she lifts and smooths it. Watch for a shy smile, a curious tilt and a cupped ear. When tired she alternates rubbing her eyes with yawning. After work she exhales or rolls her shoulders. Existing gesture preferences still apply. Only the companion’s carried tray sits 36.5 cm lower.
 
 [Installation, backups and optional appearance](docs/INSTALL.en.md) · [繁體中文](docs/INSTALL.zh-TW.md)
 
-Play locally with native employee visuals. Confirm Harness separately for each shop in F7. Think requires a second opt-in. Read the removal notes before using an expanded staff save without the mod.
+Both the complete and mod-only packages work offline. Confirm Harness separately for each shop in F7. Think requires a second opt-in. Read the removal notes before using an expanded staff save without the mod.
 
 **1.22.1 | Face-to-face visits**
 
@@ -82,7 +88,7 @@ Harness bridge 0.5.0 stores per-shop affinity and notes. See the [migration guid
 
 After F7 consent, eligible host T messages go to the bound Harness session. No @ or employee binding is required for chat. T stays public in multiplayer. Fresh installs show companion replies only to the host. Upgrades retain GameChatBroadcast.
 
-[Tide Star](https://github.com/lolosiyue/better-supermarket-together/releases/download/v1.23.0/Tide-Star-1.23.0.zip) is the only supported appearance and has a separate noncommercial license. See [installation and credits](docs/INSTALL.en.md).
+The bundled Tide Star model is licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Only the host sees it. If installing separately, use 1.23.3 for both files. See [installation and credits](docs/INSTALL.en.md).
 
 English · [繁體中文](README.md)
 
@@ -141,7 +147,7 @@ Requirements: the Windows version of Supermarket Together and **BepInEx 5 x64** 
    └── BetterSupermarketTogether_i18n_zhTW.tsv
    ```
 
-4. Restart the game, load your store, and open the plugin settings from the manager board.
+4. The complete package also includes `Companion/DeepSeek-chan.vrm` and the model license in the folder above. Restart, host a store, press F9 to check the version and F7 to manage your companion.
 
 When upgrading from AutoRestock2230, remove or disable the old `AutoRestock2230.dll` first to avoid loading both copies. The new version retains the existing plugin identifier and configuration file, preserving settings, learned recipes, and purchased employee slots. Keep your original configuration file.
 
@@ -236,16 +242,18 @@ Requires a .NET SDK (the local build uses .NET 10), plus your installed game and
 ./package.ps1 -GameDir 'D:\SteamLibrary\steamapps\common\Supermarket Together'
 ```
 
-Use PowerShell 7 to run ./package.ps1 without any model or bridge. For a separate plugin ZIP run git submodule update --init -- harness-bridge then add -WithSeparateBridge. Output → artifacts/BetterSupermarketTogether-1.23.0-Nexus.zip + SHA-256.
+Use PowerShell 7. The command above produces `BetterSupermarketTogether-1.23.3-Mod-Only.zip` and its SHA-256 file under `artifacts/` without requiring the model or bridge.
+
+To build the complete package, use a matching local model or run `./download-model.ps1` to obtain it from the release. You can also import a matching complete or model-only ZIP with `./download-model.ps1 -ArchivePath <path>`. Add `-WithTideStar` to the packaging command above to also build `BetterSupermarketTogether-1.23.3-Nexus-With-Tide-Star.zip` and `Tide-Star-1.23.3.zip` with checksums.
+
+For a separate bridge archive run `git submodule update --init -- harness-bridge` and add `-WithSeparateBridge`.
 
 ## Scope and current status
 
 - Purchasing spends in-game money. Adjust stock thresholds and the cash reserve as needed. Production requires recipes, ingredients, workbenches, and production employees.
 - Only the host can use this mod. Native server authority is required and cannot be disabled through configuration. Leaving a room clears mod UI and pending session state.
-- Version 1.2.10 passed compilation and 28-person uniqueness checks for all six name pools. No new full-match or GUI acceptance run was performed. Updating does not remove existing products or cancel existing/manual production queues.
-- This README provides English documentation. Most mod settings labels are currently in Traditional Chinese.
+- Motion checks for 1.23.3 used offline rig tests and Blender previews. In-game visual verification is pending. Updating does not remove existing products or cancel existing or manual production queues.
+- Switch between English and Traditional Chinese in F10.
 - When reporting an issue, include the game version, mod version, and relevant log excerpts.
 
 This is an unofficial mod and is not affiliated with the game's developer. Code is available under the [MIT License](LICENSE). See [CHANGELOG.md](CHANGELOG.md) for version history.
-
-To build the optional model archive, run ./download-model.ps1 and then ./package.ps1 -WithTideStar.

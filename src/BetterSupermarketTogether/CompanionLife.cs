@@ -45,7 +45,8 @@ internal sealed class CompanionLife
         }
         bool nod=_social.Encounter(Time.time,near,nodAllowed);
         if(nod)avatar.BeginIdlePose(3,player.transform.position+Vector3.up*1.4f);
-        if(idle && _social.Relax(Time.time,visual && preferences.Relax && avatar.CanIdlePose))avatar.BeginIdlePose(4);
+        if(idle && _social.Relax(Time.time,visual && preferences.Relax && avatar.CanIdlePose))
+            avatar.BeginIdlePose(_gate.CoolDownPose());
         if(visual && avatar.CanIdlePose)
         {
             int kind=_gate.NextPose(Time.time,preferences,tired);

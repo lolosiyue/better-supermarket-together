@@ -1,6 +1,12 @@
-# Better Supermarket Together 1.23.0
+# Better Supermarket Together 1.23.3
 
 Windows x64 · Host or solo · English and Traditional Chinese · Unofficial community mod
+
+## Choose your download
+
+- **For the companion appearance**, install `BetterSupermarketTogether-1.23.3-Nexus-With-Tide-Star.zip` once. It includes the mod, translation, model and both licenses. Skip the other two downloads.
+- **For native visuals**, install `BetterSupermarketTogether-1.23.3-Mod-Only.zip` alone. If you previously installed a model, move the old `Companion` folder outside the game first.
+- **Already using Mod-Only 1.23.3?** Add `Tide-Star-1.23.3.zip` to get the appearance. The model cannot run the mod on its own.
 
 ## Before you load a store
 
@@ -8,20 +14,22 @@ Back up your store and BepInEx/config outside the game directory. Try a spare st
 
 1. Exit the game. Install [BepInEx 5 x64 for Windows](https://github.com/BepInEx/BepInEx/releases/tag/v5.4.23.2) in the game folder. Start once and exit. Skip this step if BepInEx 5 already works.
 2. In Steam, browse the game's local files. Merge the ZIP's BepInEx folder into the folder containing the game executable. Check for a single `BepInEx/plugins/BetterSupermarketTogether/BetterSupermarketTogether.dll` next to the translation TSV. Avoid nesting BepInEx twice.
-3. Upgrading? Replace the DLL and TSV together. Remove old copies of AutoRestock2230.dll and duplicate mod DLLs. Keep your config and move any old model outside the game. Reconfirm any Harness link separately in each shop.
+3. Before upgrading, remove old copies of AutoRestock2230.dll and duplicate mod DLLs. Keep your config. Replace the DLL and TSV together, including the model and its credits when upgrading the complete package. Check your Harness connection for each shop if you use it.
 4. Host a store. Press F9 for the status report, F10 for settings and F7 for staff. Guests do not need the mod. Agree on automation with other players before hosting.
 
 ## Try it offline
 
 Click the employee to assign a job. With empty hands, Left Shift + F6 calls her over. Use F6 while pointing at a shelf or box. F7 also shows work plans, dispatch and the store planner. F8 toggles the overlay. F11 writes detailed diagnostics to BepInEx/LogOutput.log. Review logs for private data before sharing.
 
-## Optional appearance
+## Tide Star appearance
 
-Tide Star is the only supported model. Close the game and merge the BepInEx folder from [Tide-Star-1.23.0.zip](https://github.com/lolosiyue/better-supermarket-together/releases/download/v1.23.0/Tide-Star-1.23.0.zip) into the game root, replacing any previous model and credits. Only the host sees this appearance. The mod works offline without a model, never downloads one and uses native visuals if the file is missing or fails validation.
+The complete package already includes Tide Star. When installing separately, use the matching 1.23.3 versions and merge both BepInEx folders into the game root. Only the host sees this appearance. The mod never downloads a model and uses native visuals if the file is missing or fails validation.
+
+If you still see the native employee as host, confirm the assignment in F7 and check the path below. Upgrades preserve your settings. Check for `UseDeepSeekAvatar = true` under `[Companion]` in your config.
 
 `BepInEx/plugins/BetterSupermarketTogether/Companion/DeepSeek-chan.vrm`
 
-40,639,820 bytes · SHA-256 `1ec07b45487a13b0626c807e9b2d49d5ba70685b4985f3a9ef9b04399a512e39`
+38,503,676 bytes · SHA-256 `3706e15dd21d4ddb0f2f226675741466421f2e896d5c9f83443df4030fc5dc35`
 
 [溟月 · 上善无形](https://www.bilibili.com/opus/1231977657712771073) · [Maid design · ZipZipPipe](https://t.bilibili.com/1231980045693616162) · [3D · xxxxxxur](https://github.com/xxxxxxur/deepseek-blender-model/tree/c6b79fcc3323fb7882ca00db67ca676098582115) · Tide Star adaptation by lolosiyue · [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)
 
@@ -37,4 +45,4 @@ Install [dsh-supermarket-bridge 0.7.0](https://github.com/lolosiyue/dsh-supermar
 
 Exit, back up, then move the plugin folder outside BepInEx. Keep your config for rollback. Changes already saved, including names, purchases and demolition, persist. Expanded staff arrays can exceed the base game's load capacity even after dismissals. For a store that used extra slots, restore a pre-mod backup before playing without the mod. If loading fails, do not overwrite the store. Restore the matching mod, config and backup.
 
-Code under MIT. No game assemblies, BepInEx, VRM or Harness plugin included. AI tools contributed code and text. [Source and issues](https://github.com/lolosiyue/better-supermarket-together).
+Code is under MIT. Tide Star is licensed separately under CC BY-NC-SA 4.0. See `Companion/NOTICE.txt` and `Companion/LICENSE` for attribution, modifications and terms. AI tools contributed to code, text and model adaptation. All downloads exclude game assemblies, BepInEx core and the Harness plugin. [Source and issues](https://github.com/lolosiyue/better-supermarket-together).
