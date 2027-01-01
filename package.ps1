@@ -12,7 +12,7 @@ if ($WithTideStar) {
     $vrm = Join-Path $PSScriptRoot 'assets/companion/DeepSeek-chan.vrm'
     if (!(Test-Path -LiteralPath $vrm -PathType Leaf) -or
         (Get-FileHash -LiteralPath $vrm).Hash -ne '3706e15dd21d4ddb0f2f226675741466421f2e896d5c9f83443df4030fc5dc35') {
-        throw "Expected Tide Star $version. Run ./download-model.ps1 to obtain the matching model."
+        throw "Expected the Tide Star model compatible with mod $version. Run ./download-model.ps1 to obtain the matching model."
     }
 }
 $artifactDir = Join-Path $PSScriptRoot 'artifacts'

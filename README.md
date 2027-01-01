@@ -1,10 +1,16 @@
 # Better Supermarket Together
 
-**1.23.3｜星飾版 Tide Star**
+**1.23.4｜星飾版 Tide Star**
 
-**[下載完整包（MOD ＋ 星飾模型）](https://github.com/lolosiyue/better-supermarket-together/releases/download/v1.23.3/BetterSupermarketTogether-1.23.3-Nexus-With-Tide-Star.zip)** · [只下載 MOD](https://github.com/lolosiyue/better-supermarket-together/releases/download/v1.23.3/BetterSupermarketTogether-1.23.3-Mod-Only.zip) · [只下載模型](https://github.com/lolosiyue/better-supermarket-together/releases/download/v1.23.3/Tide-Star-1.23.3.zip)
+**[下載完整包（MOD ＋ 星飾模型）](https://github.com/lolosiyue/better-supermarket-together/releases/download/v1.23.4/BetterSupermarketTogether-1.23.4-Nexus-With-Tide-Star.zip)** · [只下載 MOD](https://github.com/lolosiyue/better-supermarket-together/releases/download/v1.23.4/BetterSupermarketTogether-1.23.4-Mod-Only.zip) · [只下載模型](https://github.com/lolosiyue/better-supermarket-together/releases/download/v1.23.4/Tide-Star-1.23.4.zip)
 
-想看到 DeepSeek 娘，裝完整包一次即可。已有同版純 MOD 的玩家只需補裝模型。走路和跑步時，她會依速度調整落腳和擺臂。吃白飯時，右手三指握匙，左手順著碗底托住。
+**1.23.4 修正臉部黑線。** 這次修正位於 MOD。已裝 1.23.3 星飾模型的玩家可保留 `Companion` 資料夾，只需更新純 MOD。首次使用星飾版請選完整包。
+
+![星飾版臉部接縫對照，左為 1.23.3，右為 1.23.4](docs/images/tide-star-face-1.23.4.png)
+
+同一模型與鏡位的離線渲染，左為修正前，右為修正後。[模型署名](assets/companion/NOTICE.txt) · [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)
+
+走路和跑步時，她會依速度調整落腳和擺臂。吃白飯時，右手三指握匙，左手順著碗底托住。
 
 整理圍裙時，雙手依布面位置提起兩側再撫平，蕾絲下襬稍後落下。她被注視時會掩嘴或歪頭，傾聽時靠近並攏起手掌。疲倦時揉眼和打呵欠交替出現，忙完會收手吐氣或放鬆肩膀。沿用原有小動作偏好。只有她手上的托盤降低 36.5 公分。
 
@@ -92,7 +98,7 @@ F7 同意連線後，房主的普通 T 文字會同步到已綁定的 Harness �
 
 為 **Supermarket Together** 製作的 BepInEx 5 生活品質插件，集中處理自動補貨、生產、倉庫整理、定價、促銷、清潔及員工管理。前身為 **AutoRestock2230**。
 
-完整包內的 Tide Star 星飾模型採 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)。只有房主能看見自訂外觀。分開安裝時，MOD 和模型都請使用 1.23.3 版。詳見[安裝及署名](docs/INSTALL.zh-TW.md)。
+完整包內的 Tide Star 星飾模型採 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)。只有房主能看見自訂外觀。1.23.4 可使用 1.23.3 的星飾 VRM。詳見[安裝及署名](docs/INSTALL.zh-TW.md)。
 
 本 MOD **固定只有房主可使用**，單人遊戲也屬於房主。其他玩家不需安裝；即使安裝，加入別人的房間時也不會啟用自動化、插件介面、快捷鍵或翻譯覆蓋。房主修改的遊戲狀態仍透過遊戲原生多人同步傳給其他玩家。
 
@@ -242,9 +248,9 @@ NeutralEnglishNames = Alex Morgan,Taylor Reed,Jordan Parker
 ./package.ps1 -GameDir 'D:\SteamLibrary\steamapps\common\Supermarket Together'
 ```
 
-使用 PowerShell 7。以上指令預設在 `artifacts/` 產生 `BetterSupermarketTogether-1.23.3-Mod-Only.zip` 和 SHA-256 校驗檔，無須模型或 Harness。
+使用 PowerShell 7。以上指令預設在 `artifacts/` 產生 `BetterSupermarketTogether-1.23.4-Mod-Only.zip` 和 SHA-256 校驗檔，無須模型或 Harness。
 
-要製作完整包，可用現有的同版模型，或執行 `./download-model.ps1` 從發行頁取得。也可用 `./download-model.ps1 -ArchivePath <ZIP路徑>` 匯入本機的同版完整包或模型包。在上述打包指令加上 `-WithTideStar`，會額外產生 `BetterSupermarketTogether-1.23.3-Nexus-With-Tide-Star.zip` 和 `Tide-Star-1.23.3.zip`，各附校驗檔。
+要製作完整包，可用現有的相容模型，或執行 `./download-model.ps1` 從發行頁取得。也可用 `./download-model.ps1 -ArchivePath <ZIP路徑>` 匯入本機的 1.23.3 或 1.23.4 完整包或模型包。在上述打包指令加上 `-WithTideStar`，會額外產生 `BetterSupermarketTogether-1.23.4-Nexus-With-Tide-Star.zip` 和 `Tide-Star-1.23.4.zip`，各附校驗檔。
 
 另行打包 Harness 插件時，先執行 `git submodule update --init -- harness-bridge`，再加上 `-WithSeparateBridge`。
 
@@ -252,7 +258,7 @@ NeutralEnglishNames = Alex Morgan,Taylor Reed,Jordan Parker
 
 - 自動採購會花費遊戲資金；可自行調整門檻與資金保留額。生產仍需要配方、原料、工作台及生產員工。
 - 多人遊戲只由房主使用本 MOD。房主身分依遊戲伺服器權限判定，設定檔不能解除限制。離開房間時會清除介面及待處理狀態。
-- 1.23.3 的角色動作以離線骨架測試及 Blender 預覽檢查，尚待遊戲內目視驗收。更新不會刪除舊批次的成品，也不會自動取消既有或手動生產排程。
+- 1.23.4 的臉部修正已用原模型做離線渲染及 Blender 表情檢查，尚待遊戲內目視驗收。更新不會刪除舊批次的成品，也不會自動取消既有或手動生產排程。
 - 可在 F10 切換繁體中文及英文。
 - 回報問題時請提供遊戲版本、插件版本與相關日誌片段。
 

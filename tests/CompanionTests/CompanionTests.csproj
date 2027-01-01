@@ -37,6 +37,7 @@
     <Compile Include="../../src/BetterSupermarketTogether/CompanionStride.cs" Link="CompanionStride.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/CompanionStoreControl.cs" Link="CompanionStoreControl.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/CompanionModelFile.cs" Link="CompanionModelFile.cs" />
+    <Compile Include="../../src/BetterSupermarketTogether/CompanionFaceAtlas.cs" Link="CompanionFaceAtlas.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/CompanionProtocol.cs" Link="CompanionProtocol.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/CompanionMoments.cs" Link="CompanionMoments.cs" />
     <Compile Include="../../src/BetterSupermarketTogether/CompanionRunPolicy.cs" Link="CompanionRunPolicy.cs" />

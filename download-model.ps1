@@ -5,11 +5,11 @@ $assetDir = Join-Path $PSScriptRoot 'assets\companion'
 $target = Join-Path $assetDir 'DeepSeek-chan.vrm'
 $tmp = "$target.$([guid]::NewGuid().ToString('N'))"
 $expected = '3706e15dd21d4ddb0f2f226675741466421f2e896d5c9f83443df4030fc5dc35'
-$uri = 'https://github.com/lolosiyue/better-supermarket-together/releases/download/v1.23.3/Tide-Star-1.23.3.zip'
+$uri = 'https://github.com/lolosiyue/better-supermarket-together/releases/download/v1.23.4/Tide-Star-1.23.4.zip'
 try {
     if (!$ArchivePath -and (Test-Path -LiteralPath $target -PathType Leaf) -and
         (Get-FileHash -LiteralPath $target).Hash -eq $expected) {
-        Write-Output 'Verified local Tide Star 1.23.3.'
+        Write-Output 'Verified local Tide Star (same VRM for mod 1.23.3 and 1.23.4).'
         return
     }
     if ($ArchivePath) {

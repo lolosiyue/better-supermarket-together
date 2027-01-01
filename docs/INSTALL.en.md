@@ -1,12 +1,14 @@
-# Better Supermarket Together 1.23.3
+# Better Supermarket Together 1.23.4
 
 Windows x64 · Host or solo · English and Traditional Chinese · Unofficial community mod
 
 ## Choose your download
 
-- **For the companion appearance**, install `BetterSupermarketTogether-1.23.3-Nexus-With-Tide-Star.zip` once. It includes the mod, translation, model and both licenses. Skip the other two downloads.
-- **For native visuals**, install `BetterSupermarketTogether-1.23.3-Mod-Only.zip` alone. If you previously installed a model, move the old `Companion` folder outside the game first.
-- **Already using Mod-Only 1.23.3?** Add `Tide-Star-1.23.3.zip` to get the appearance. The model cannot run the mod on its own.
+- **Upgrading from 1.23.3 with Tide Star installed?** Keep the existing `Companion` folder and merge the BepInEx folder from `BetterSupermarketTogether-1.23.4-Mod-Only.zip` to update the DLL and translation. Replacing only the model will not fix facial seams.
+
+- **For the companion appearance**, install `BetterSupermarketTogether-1.23.4-Nexus-With-Tide-Star.zip` once. It includes the mod, translation, model and both licenses. Skip the other two downloads.
+- **For native visuals**, install `BetterSupermarketTogether-1.23.4-Mod-Only.zip` alone. If you previously installed a model, move the old `Companion` folder outside the game first.
+- **Already using Mod-Only 1.23.4?** Add `Tide-Star-1.23.4.zip` to get the appearance. The model cannot run the mod on its own.
 
 ## Before you load a store
 
@@ -23,7 +25,9 @@ Click the employee to assign a job. With empty hands, Left Shift + F6 calls her 
 
 ## Tide Star appearance
 
-The complete package already includes Tide Star. When installing separately, use the matching 1.23.3 versions and merge both BepInEx folders into the game root. Only the host sees this appearance. The mod never downloads a model and uses native visuals if the file is missing or fails validation.
+The complete package already includes Tide Star. When installing separately, merge both BepInEx folders into the game root. Releases 1.23.3 and 1.23.4 use the same VRM. Only the host sees this appearance. The mod never downloads a model and uses native visuals if the file is missing or fails validation.
+
+After loading the store, look for `Companion face atlas padded` in `BepInEx/LogOutput.log` to confirm the face texture was processed. Press F9 to check your mod version.
 
 If you still see the native employee as host, confirm the assignment in F7 and check the path below. Upgrades preserve your settings. Check for `UseDeepSeekAvatar = true` under `[Companion]` in your config.
 

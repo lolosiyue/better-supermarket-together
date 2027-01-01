@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using Newtonsoft.Json.Linq;
+using Unity.Collections;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -149,6 +150,43 @@ internal sealed class CompanionAvatar : MonoBehaviour
         BetterSupermarketPlugin.Log.LogWarning("Companion avatar load failed: "+error.GetType().Name+": "+error.Message);
     }
 
+    // Native views belong to Unity. Never keep one across a coroutine yield or Apply.
+    private static void PadFaceTile(Texture2D texture, CompanionFaceAtlas.Tile tile, byte[] scratch, int channels, int red)
+    {
+        var pixels = texture.GetPixelData<byte>(0);
+        int row = tile.Width * channels;
+        for (int y = 0; y < tile.Height; ++y)
+            NativeArray<byte>.Copy(pixels, tile.Offset(y, channels), scratch, y * row, row);
+        CompanionFaceAtlas.Extend(scratch, tile.Width, tile.Height, channels, red);
+        for (int y = 0; y < tile.Height; ++y)
+            NativeArray<byte>.Copy(scratch, y * row, pixels, tile.Offset(y, channels), row);
+    }
+
+    private static IEnumerable PrepareFaceAtlas(Texture2D texture)
+    {
+        int channels = texture.format == TextureFormat.RGB24 ? 3 :
+            texture.format == TextureFormat.RGBA32 || texture.format == TextureFormat.ARGB32 ||
+            texture.format == TextureFormat.BGRA32 ? 4 : 0;
+        int red = texture.format == TextureFormat.ARGB32 ? 1 : texture.format == TextureFormat.BGRA32 ? 2 : 0;
+        if (channels == 0 || texture.width != CompanionFaceAtlas.Size || texture.height != CompanionFaceAtlas.Size ||
+            texture.GetPixelData<byte>(0).Length != texture.width * texture.height * channels)
+        {
+            texture.Apply(false, true);
+            BetterSupermarketPlugin.Log.LogWarning("Companion face padding skipped: unexpected atlas layout " + texture.format);
+            yield break;
+        }
+
+        // Reuse one tile buffer during loading, never copy the full atlas or touch it per frame.
+        var scratch = new byte[CompanionFaceAtlas.ScratchBytes(channels)];
+        foreach (var tile in CompanionFaceAtlas.Tiles)
+        {
+            if (tile.Width * tile.Height > 200000) yield return null;
+            PadFaceTile(texture, tile, scratch, channels, red);
+        }
+        texture.Apply(true, true); // Rebuild all mip levels and release the CPU copy.
+        BetterSupermarketPlugin.Log.LogInfo("Companion face atlas padded: " + texture.format + " mips=" + texture.mipmapCount);
+    }
+
     private IEnumerator Build(VrmData d)
     {
         // VrmData is constructed only after the size and SHA-256 check.
@@ -174,14 +212,14 @@ internal sealed class CompanionAvatar : MonoBehaviour
             int view = (int)d.Json["images"][i]["bufferView"];
             textures[i] = new Texture2D(2,2,TextureFormat.RGBA32,true);
             _resources.Add(textures[i]);
-            if (!ImageConversion.LoadImage(textures[i], d.ViewBytes(view), true)) throw new IOException("Invalid texture");
-            {
-                // Preserve the small irises and embroidery on the hand-packed atlas.
-                textures[i].filterMode = FilterMode.Trilinear;
-                textures[i].anisoLevel = 4;
-                textures[i].mipMapBias = -.45f;
-                textures[i].wrapMode = TextureWrapMode.Clamp;
-            }
+            if (!ImageConversion.LoadImage(textures[i], d.ViewBytes(view), i != 0)) throw new IOException("Invalid texture");
+            if (i == 0)
+                foreach (var wait in PrepareFaceAtlas(textures[i])) yield return wait;
+            // Preserve the small irises and embroidery on the hand-packed atlas.
+            textures[i].filterMode = FilterMode.Trilinear;
+            textures[i].anisoLevel = 4;
+            textures[i].mipMapBias = -.45f;
+            textures[i].wrapMode = TextureWrapMode.Clamp;
             yield return null;
         }
         var materials = new Material[((JArray)d.Json["materials"]).Count];

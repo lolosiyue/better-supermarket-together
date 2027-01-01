@@ -4,9 +4,9 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>BetterSupermarketTogether</AssemblyName>
     <RootNamespace>BetterSupermarketTogether</RootNamespace>
-    <Version>1.23.3</Version>
-    <AssemblyVersion>1.23.3.0</AssemblyVersion>
-    <FileVersion>1.23.3.1</FileVersion>
+    <Version>1.23.4</Version>
+    <AssemblyVersion>1.23.4.0</AssemblyVersion>
+    <FileVersion>1.23.4.0</FileVersion>
     <IncludeSourceRevisionInInformationalVersion Condition="'$(Configuration)' == 'Release'">false</IncludeSourceRevisionInInformationalVersion>
     <Product>Better Supermarket Together</Product>
     <Description>Quality-of-life automation and employee customization for Supermarket Together.</Description>

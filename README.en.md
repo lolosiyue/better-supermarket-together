@@ -1,10 +1,16 @@
 # Better Supermarket Together
 
-**1.23.3 | Tide Star**
+**1.23.4 | Tide Star**
 
-**[Download the mod with Tide Star](https://github.com/lolosiyue/better-supermarket-together/releases/download/v1.23.3/BetterSupermarketTogether-1.23.3-Nexus-With-Tide-Star.zip)** · [Mod only](https://github.com/lolosiyue/better-supermarket-together/releases/download/v1.23.3/BetterSupermarketTogether-1.23.3-Mod-Only.zip) · [Model only](https://github.com/lolosiyue/better-supermarket-together/releases/download/v1.23.3/Tide-Star-1.23.3.zip)
+**[Download the mod with Tide Star](https://github.com/lolosiyue/better-supermarket-together/releases/download/v1.23.4/BetterSupermarketTogether-1.23.4-Nexus-With-Tide-Star.zip)** · [Mod only](https://github.com/lolosiyue/better-supermarket-together/releases/download/v1.23.4/BetterSupermarketTogether-1.23.4-Mod-Only.zip) · [Model only](https://github.com/lolosiyue/better-supermarket-together/releases/download/v1.23.4/Tide-Star-1.23.4.zip)
 
-Install the complete package once for the companion appearance. If you already have the 1.23.3 mod, you only need the matching model. Her steps and arm swing follow her speed. On a rice break she cradles the bowl in her left hand and holds the spoon with three fingers.
+**1.23.4 fixes dark seams on Tide Star’s face.** If you have the 1.23.3 model, keep your `Companion` folder and install Mod-Only 1.23.4. For a first installation with Tide Star, choose the complete package.
+
+![Tide Star facial seams before the fix at left and after the fix at right](docs/images/tide-star-face-1.23.4.png)
+
+Offline renders using the same model and camera. Left is 1.23.3 and right is 1.23.4. [Model credits](assets/companion/NOTICE.txt) · [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)
+
+Her steps and arm swing follow her speed. On a rice break she cradles the bowl in her left hand and holds the spoon with three fingers.
 
 Both hands follow the moving apron as she lifts and smooths it. Watch for a shy smile, a curious tilt and a cupped ear. When tired she alternates rubbing her eyes with yawning. After work she exhales or rolls her shoulders. Existing gesture preferences still apply. Only the companion’s carried tray sits 36.5 cm lower.
 
@@ -88,7 +94,7 @@ Harness bridge 0.5.0 stores per-shop affinity and notes. See the [migration guid
 
 After F7 consent, eligible host T messages go to the bound Harness session. No @ or employee binding is required for chat. T stays public in multiplayer. Fresh installs show companion replies only to the host. Upgrades retain GameChatBroadcast.
 
-The bundled Tide Star model is licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Only the host sees it. If installing separately, use 1.23.3 for both files. See [installation and credits](docs/INSTALL.en.md).
+The bundled Tide Star model is licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Only the host sees it. Mod 1.23.4 also accepts the 1.23.3 Tide Star VRM. See [installation and credits](docs/INSTALL.en.md).
 
 English · [繁體中文](README.md)
 
@@ -242,9 +248,9 @@ Requires a .NET SDK (the local build uses .NET 10), plus your installed game and
 ./package.ps1 -GameDir 'D:\SteamLibrary\steamapps\common\Supermarket Together'
 ```
 
-Use PowerShell 7. The command above produces `BetterSupermarketTogether-1.23.3-Mod-Only.zip` and its SHA-256 file under `artifacts/` without requiring the model or bridge.
+Use PowerShell 7. The command above produces `BetterSupermarketTogether-1.23.4-Mod-Only.zip` and its SHA-256 file under `artifacts/` without requiring the model or bridge.
 
-To build the complete package, use a matching local model or run `./download-model.ps1` to obtain it from the release. You can also import a matching complete or model-only ZIP with `./download-model.ps1 -ArchivePath <path>`. Add `-WithTideStar` to the packaging command above to also build `BetterSupermarketTogether-1.23.3-Nexus-With-Tide-Star.zip` and `Tide-Star-1.23.3.zip` with checksums.
+To build the complete package, use a matching local model or run `./download-model.ps1` to obtain it from the release. You can also import a matching complete or model-only ZIP with `./download-model.ps1 -ArchivePath <path>`. Add `-WithTideStar` to the packaging command above to also build `BetterSupermarketTogether-1.23.4-Nexus-With-Tide-Star.zip` and `Tide-Star-1.23.4.zip` with checksums.
 
 For a separate bridge archive run `git submodule update --init -- harness-bridge` and add `-WithSeparateBridge`.
 
@@ -252,7 +258,7 @@ For a separate bridge archive run `git submodule update --init -- harness-bridge
 
 - Purchasing spends in-game money. Adjust stock thresholds and the cash reserve as needed. Production requires recipes, ingredients, workbenches, and production employees.
 - Only the host can use this mod. Native server authority is required and cannot be disabled through configuration. Leaving a room clears mod UI and pending session state.
-- Motion checks for 1.23.3 used offline rig tests and Blender previews. In-game visual verification is pending. Updating does not remove existing products or cancel existing or manual production queues.
+- Facial seam checks for 1.23.4 used offline renders of the bundled model and Blender expression tests. In-game visual verification is pending. Updating does not remove existing products or cancel existing or manual production queues.
 - Switch between English and Traditional Chinese in F10.
 - When reporting an issue, include the game version, mod version, and relevant log excerpts.
 

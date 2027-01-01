@@ -1,12 +1,14 @@
-# Better Supermarket Together 1.23.3
+# Better Supermarket Together 1.23.4
 
 Windows 64 位元 · 單人或房主使用 · 繁體中文及英文 · 非官方 MOD
 
 ## 選擇下載檔
 
-- **想看到 DeepSeek 娘**　只裝 `BetterSupermarketTogether-1.23.3-Nexus-With-Tide-Star.zip`。MOD、翻譯、模型和兩份授權已放在正確位置，無須再裝另外兩包。
-- **想用原生外觀**　只裝 `BetterSupermarketTogether-1.23.3-Mod-Only.zip`。若先前裝過模型，請在安裝前把舊的 `Companion` 資料夾移到遊戲外。
-- **已有 1.23.3 純 MOD**　只需補裝 `Tide-Star-1.23.3.zip`。模型包無法單獨啟動 MOD。
+- **已裝 1.23.3 星飾模型**　保留原有的 `Companion` 資料夾，合併 `BetterSupermarketTogether-1.23.4-Mod-Only.zip` 的 BepInEx 資料夾並更新 DLL 和翻譯。只替換模型無法修正臉部黑線。
+
+- **想看到 DeepSeek 娘**　只裝 `BetterSupermarketTogether-1.23.4-Nexus-With-Tide-Star.zip`。MOD、翻譯、模型和兩份授權已放在正確位置，無須再裝另外兩包。
+- **想用原生外觀**　只裝 `BetterSupermarketTogether-1.23.4-Mod-Only.zip`。若先前裝過模型，請在安裝前把舊的 `Companion` 資料夾移到遊戲外。
+- **已有 1.23.4 純 MOD**　只需補裝 `Tide-Star-1.23.4.zip`。模型包無法單獨啟動 MOD。
 
 ## 載入商店前
 
@@ -23,7 +25,9 @@ Windows 64 位元 · 單人或房主使用 · 繁體中文及英文 · 非官方
 
 ## 星飾外觀
 
-完整包已含模型。分開安裝時請使用同為 1.23.3 的 MOD 和模型，將各自的 BepInEx 資料夾合併到遊戲根目錄。只有房主看得到星飾外觀。遊戲不會下載模型，缺檔或驗證失敗時會顯示原生員工。
+完整包已含模型。分開安裝時請將兩包的 BepInEx 資料夾合併到遊戲根目錄。1.23.3 與 1.23.4 使用同一份 VRM。只有房主看得到星飾外觀。遊戲不會下載模型，缺檔或驗證失敗時會顯示原生員工。
+
+載入商店後可在 `BepInEx/LogOutput.log` 搜尋 `Companion face atlas padded`，確認臉部貼圖已處理。按 F9 查看 MOD 版本。
 
 若房主仍看到原生外觀，請先在 F7 確認綁定，再檢查下方路徑。升級會保留舊設定，請確認設定檔的 `[Companion]` 內為 `UseDeepSeekAvatar = true`。
 

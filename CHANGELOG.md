@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.23.4
+
+- 修正星飾版 DeepSeek 娘在遠看、轉頭及說話時出現在鼻樑、嘴角、下巴及眼角的黑線。載入時先補齊臉部貼圖邊緣，再產生縮小用貼圖。保留原本的鼻尖陰影、唇形和睫毛。
+- 已裝 1.23.3 星飾版的玩家可保留原有 Companion 資料夾，更新 MOD 即可。首次安裝可選完整包。模型、動作及存檔格式均未改動。
+- Fixed dark seams on Tide Star’s nose, mouth, jaw and eye corners when viewed at a distance or in motion. The loader extends the edges of the facial texture before generating mipmaps. The painted nose shadow, lips and lashes are preserved.
+- Upgrading from 1.23.3 with Tide Star already installed? Keep the Companion folder and install Mod-Only 1.23.4. New players can use the complete package. The VRM, animations and save format are unchanged.
+
 ## 1.23.3
 
 - 新增含星飾模型的完整安裝包，解壓一次即可。另提供純 MOD 和單獨模型包。程式碼採 MIT，星飾模型採 CC BY-NC-SA 4.0。

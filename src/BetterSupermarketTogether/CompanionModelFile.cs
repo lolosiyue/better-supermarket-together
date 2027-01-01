@@ -18,7 +18,7 @@ internal static class CompanionModelFile
         using (var sha = SHA256.Create())
         {
             if (stream.Length != StarBytes)
-                throw new IOException("Expected the Tide Star VRM matching mod 1.23.3.");
+                throw new IOException("Expected the Tide Star VRM bundled with mod 1.23.3 or 1.23.4.");
             var bytes = new byte[(int)stream.Length];
             for (int offset = 0; offset < bytes.Length;)
             {

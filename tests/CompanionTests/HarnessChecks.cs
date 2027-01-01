@@ -54,6 +54,7 @@ internal static class HarnessChecks
     internal static void Run(Action<bool, string> check)
     {
         CheckMeshData(check);
+        FaceAtlasChecks.Run(check);
         check(CompanionHarnessClient.TryEndpoint("http://127.0.0.1:8791", out var a) && a.ToString() == "http://127.0.0.1:8791/"
             && CompanionHarnessClient.TryEndpoint("http://localhost:9000/", out _), "loopback http bridge URLs are accepted");
         check(!CompanionHarnessClient.TryEndpoint("https://127.0.0.1:8791", out _) && !CompanionHarnessClient.TryEndpoint("http://192.168.1.5:8791", out _)
